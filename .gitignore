@@ -1,0 +1,28 @@
+# Dependencies (dev tools only)
+node_modules/
+
+# Dev tool output (screenshots, traces)
+tools/out/
+*.trace.json
+trace*.json
+
+# Extracted game files must never be committed
+extracted/
+*.bundle.bin
+*.dds
+*.smd
+*.fmt
+*.tgm
+*.ast
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.vscode/
+.idea/
+*.log

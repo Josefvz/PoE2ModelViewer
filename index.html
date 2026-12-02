@@ -1,0 +1,1891 @@
+<!doctype html>
+<!--
+  PoE2 Model Viewer — an unofficial, fan-made viewer for the 3D models in a local Path of Exile 2 install.
+  Copyright (C) 2026 Maksymilian Dendura
+  SPDX-License-Identifier: AGPL-3.0-only
+
+  This program is free software: you can redistribute it and/or modify it under the terms of the
+  GNU Affero General Public License as published by the Free Software Foundation, version 3.
+  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+  even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+  General Public License for more details: https://www.gnu.org/licenses/agpl-3.0.html
+  This file is its own complete source code. Repository: https://github.com/Noniv/PoE2ModelViewer
+
+  Not affiliated with or endorsed by Grinding Gear Games. Path of Exile 2 and all game content belong
+  to Grinding Gear Games. This page ships no game files: it reads the files of the user's own install,
+  locally in their browser, and changes nothing.
+
+  Third-party work used or adapted (see the "About & credits" dialog in the page):
+    - three.js (MIT) — rendering, loaded from jsDelivr
+    - ooz-wasm (GPL-3.0-or-later), a WebAssembly build of the ooz decoder — bundle decompression, loaded from jsDelivr
+    - openPOE2 (AGPL-3.0-only) — the mesh, terrain and skeleton parsers here follow its implementation
+    - POE2AssetBrowser — its format notes (docs/FORMATS.md) informed the material and attachment handling
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PoE2 Model Viewer</title>
+<meta name="description" content="Unofficial fan-made viewer for the 3D models in your own Path of Exile 2 install. Not affiliated with Grinding Gear Games.">
+<style>
+:root {
+  --bg: #0f1114; --panel: #16191d; --panel2: #1c2025; --line: #2a2f36; --text: #d9dde3; --dim: #8b939e;
+  --accent: #c9a25b; --accent2: #e6c27d; --sel: #2c3440; --hover: #20262d; --err: #e06c6c; --ok: #7fbf7f;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 4px 9px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #3a2f1b; border-color: #6d5730; color: var(--accent2); }
+button.on { background: #33291a; border-color: var(--accent); color: var(--accent2); }
+input[type=text], input[type=search], select { background: #0c0e11; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; outline: none; }
+input[type=text]:focus, input[type=search]:focus, select:focus { border-color: var(--accent); }
+#app { display: grid; grid-template-columns: 340px 1fr 300px; height: 100vh; }
+#side, #info { background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+#side { border-right: 1px solid var(--line); }
+#info { border-left: 1px solid var(--line); overflow: auto; }
+.hdr { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.hdr h1 { margin: 0 0 8px; font-size: 15px; letter-spacing: .3px; color: var(--accent2); font-weight: 600; }
+.row { display: flex; gap: 6px; align-items: center; }
+.row > input[type=text] { flex: 1; min-width: 0; }
+#status { margin-top: 6px; color: var(--dim); font-size: 12px; min-height: 17px; white-space: pre-wrap; }
+#status.err { color: var(--err); }
+.prog { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; display: none; }
+.prog > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+.search { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.search input { width: 100%; }
+.chips { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+.chip { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--dim); }
+.chip.on { color: var(--text); border-color: #59616c; background: var(--panel2); }
+.chip .n { color: var(--dim); margin-left: 3px; }
+#count { color: var(--dim); font-size: 11px; margin-top: 5px; }
+#list { flex: 1; overflow: auto; position: relative; outline: none; }
+#list .spacer { position: relative; }
+.item { position: absolute; left: 0; right: 0; height: 22px; display: flex; align-items: center; gap: 5px; padding-right: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.item:hover { background: var(--hover); }
+.item.sel { background: var(--sel); }
+.item .tw { width: 12px; color: var(--dim); text-align: center; flex: none; font-size: 10px; }
+.item .nm { overflow: hidden; text-overflow: ellipsis; }
+.item .dir { color: var(--dim); overflow: hidden; text-overflow: ellipsis; font-size: 11px; direction: rtl; text-align: left; flex: 1; min-width: 0; }
+.item .cnt { color: var(--dim); font-size: 11px; margin-left: auto; padding-left: 6px; }
+.badge { font: 600 9px/1 var(--mono); padding: 3px 4px; border-radius: 3px; flex: none; width: 30px; text-align: center; }
+.b-ao { background: #2d2440; color: #b9a2ec; } .b-sm { background: #1f3326; color: #8fd19e; }
+.b-fmt { background: #1e2c3d; color: #8fb8e8; } .b-tgt { background: #3b2c1c; color: #e0b277; }
+.folder { color: #c7b48d; }
+#view { position: relative; min-width: 0; min-height: 0; }
+#view canvas { display: block; width: 100%; height: 100%; outline: none; }
+#toolbar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 4px; pointer-events: none; }
+#toolbar > * { pointer-events: auto; }
+#toolbar button { background: rgba(22,25,29,.85); font-size: 12px; padding: 3px 8px; }
+#toolbar button.on { background: rgba(51,41,26,.92); }
+#toolbar select { background: rgba(12,14,17,.85); font-size: 12px; padding: 2px 4px; }
+#toolbar .sep { width: 6px; }
+#overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+#overlay .box { background: rgba(15,17,20,.92); border: 1px solid var(--line); border-radius: 8px; padding: 18px 22px; max-width: 560px; pointer-events: auto; }
+#overlay .box h2 { margin: 0 0 10px; color: var(--accent2); font-size: 16px; }
+#overlay .box p { margin: 6px 0; color: var(--text); }
+#overlay .box code { font-family: var(--mono); background: #0b0d10; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+#overlay .box .dim { color: var(--dim); font-size: 12px; }
+/* Folder-opening loader. Only transform/opacity are animated so the compositor keeps them moving
+   even while Chrome blocks the page's main thread building the ~60,000-entry file list. */
+#loader { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(8,9,11,.72); }
+#loader.show { display: flex; }
+#loader .card { width: min(460px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+#loader .head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+#loader .ring { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 3px solid #3a3226; border-top-color: var(--accent); will-change: transform; animation: ldspin .9s linear infinite; }
+#loader h2 { margin: 0; font-size: 16px; color: var(--accent2); font-weight: 600; }
+#loader .sub { color: var(--dim); font-size: 12px; margin-top: 2px; }
+#loader ol { list-style: none; margin: 0 0 14px; padding: 0; }
+#loader li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: var(--dim); font-size: 13px; }
+#loader li .dot { width: 16px; height: 16px; flex: none; margin-top: 1px; border-radius: 50%; border: 2px solid #3a3f46; position: relative; }
+#loader li.active { color: var(--text); }
+#loader li.active .dot { border-color: var(--accent); }
+#loader li.active .dot::after { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: var(--accent); will-change: transform, opacity; animation: ldpulse 1.1s ease-in-out infinite; }
+#loader li.done { color: var(--dim); }
+#loader li.done .dot { border-color: var(--ok); background: var(--ok); }
+#loader li.done .dot::after { content: "✓"; position: absolute; inset: 0; color: #10130f; font: 700 10px/12px system-ui; text-align: center; }
+#loader li small { display: block; color: var(--dim); font-size: 11.5px; margin-top: 1px; }
+#loader .bar { height: 4px; background: #262b31; border-radius: 2px; overflow: hidden; position: relative; }
+#loader .bar .ind { position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: linear-gradient(90deg, transparent, var(--accent), transparent); will-change: transform; animation: ldslide 1.3s ease-in-out infinite; }
+#loader .bar .fill { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform .15s; display: none; }
+#loader.determinate .bar .ind { display: none; }
+#loader.determinate .bar .fill { display: block; }
+#loader .foot { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
+@keyframes ldspin { to { transform: rotate(360deg); } }
+@keyframes ldpulse { 0%, 100% { transform: scale(.55); opacity: .55; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes ldslide { 0% { transform: translateX(-100%); } 100% { transform: translateX(290%); } }
+@media (prefers-reduced-motion: reduce) { #loader .ring, #loader .bar .ind, #loader li.active .dot::after { animation-duration: 3s; } }
+#busy { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: rgba(15,17,20,.88); border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; display: none; color: var(--text); }
+#busy::before { content: ""; display: inline-block; width: 12px; height: 12px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; margin-right: 8px; vertical-align: -2px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#animbar { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(22,25,29,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: none; gap: 8px; align-items: center; }
+#animbar select { max-width: 230px; }
+#animbar #aSet { max-width: 160px; }
+#animbar input[type=range] { flex: 1; accent-color: var(--accent); min-width: 60px; }
+#animbar .t { font: 11px var(--mono); color: var(--dim); min-width: 92px; text-align: right; }
+#hint { position: absolute; right: 10px; bottom: 10px; color: var(--dim); font-size: 11px; pointer-events: none; text-align: right; }
+#info section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#info h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
+#info .title { font-size: 14px; font-weight: 600; color: var(--accent2); word-break: break-all; }
+#info .path { font: 11px var(--mono); color: var(--dim); word-break: break-all; cursor: copy; margin-top: 3px; }
+#info .path:hover { color: var(--text); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
+.kv div:nth-child(odd) { color: var(--dim); }
+.parts { max-height: 300px; overflow: auto; }
+.part { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 1px 0; }
+.part input { margin: 0; accent-color: var(--accent); }
+.part .pn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.part .pm { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+.part.hid .pn { color: var(--dim); font-style: italic; }
+.mat { font-size: 11px; margin-bottom: 7px; }
+.mat .mn { color: var(--text); font-family: var(--mono); word-break: break-all; }
+.mat .mg { color: var(--dim); }
+.mat .mt { color: #9aa7b6; font-family: var(--mono); word-break: break-all; padding-left: 8px; }
+.warn { color: #d9a35b; font-size: 11px; margin: 2px 0; word-break: break-all; }
+details summary { cursor: pointer; color: var(--dim); font-size: 12px; }
+pre.src { font: 11px/1.35 var(--mono); background: #0b0d10; border: 1px solid var(--line); border-radius: 4px; padding: 6px; max-height: 320px; overflow: auto; white-space: pre; color: #b8c0ca; }
+.smallbtns { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.smallbtns button { font-size: 11px; padding: 2px 7px; }
+.empty { color: var(--dim); font-size: 12px; }
+.sidefoot { padding: 7px 12px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; line-height: 1.5; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent); font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.linkbtn:hover { color: var(--accent2); }
+#about { max-width: min(560px, calc(100vw - 32px)); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+#about::backdrop { background: rgba(8,9,11,.7); }
+#about h2 { margin: 0 0 10px; font-size: 16px; color: var(--accent2); }
+#about h3 { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
+#about p, #about li { font-size: 13px; line-height: 1.5; margin: 6px 0; }
+#about ul { padding-left: 18px; margin: 4px 0; }
+#about a { color: var(--accent); }
+#about form { text-align: right; margin-top: 14px; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #2c323a; border-radius: 5px; } ::-webkit-scrollbar-track { background: transparent; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+  "ooz-wasm": "https://cdn.jsdelivr.net/npm/ooz-wasm@2.0.0/index.js"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="hdr">
+      <h1>Path of Exile 2 · Model Viewer</h1>
+      <div class="row">
+        <button id="pick" class="primary">Choose game folder…</button>
+        <input type="file" id="dirInput" webkitdirectory multiple style="display:none">
+      </div>
+      <div id="status"></div>
+      <div class="prog" id="prog"><div></div></div>
+    </div>
+    <div class="search">
+      <input type="search" id="q" placeholder="Search models  (e.g. monsters zombie, act2 boss, sword)" disabled>
+      <div class="chips" id="chips"></div>
+      <div id="count"></div>
+    </div>
+    <div id="list" tabindex="0"><div class="spacer"></div></div>
+    <div class="sidefoot">Unofficial fan tool · not affiliated with Grinding Gear Games · <button type="button" class="linkbtn" id="aboutBtn">About &amp; credits</button></div>
+  </aside>
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">About &amp; credits</h2>
+    <p><b>PoE2 Model Viewer</b> is an unofficial, fan-made tool for appreciating the art of Path of Exile 2. It is not affiliated with, endorsed by or supported by Grinding Gear Games. Path of Exile 2 and all game content belong to Grinding Gear Games.</p>
+    <p>This page contains no game files. It reads the files of your own game installation locally in your browser and never changes them. Nothing you open is sent anywhere. Your browser does download the two libraries below from jsDelivr, a public CDN.</p>
+    <h3>License</h3>
+    <p>Copyright © 2026 Maksymilian Dendura. Released under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU Affero General Public License v3.0 only</a>, without any warranty. Source code: <a href="https://github.com/Noniv/PoE2ModelViewer" target="_blank" rel="noopener">github.com/Noniv/PoE2ModelViewer</a> (this HTML file is also its own complete source).</p>
+    <h3>Credits</h3>
+    <ul>
+      <li><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener">three.js</a> — 3D rendering (MIT)</li>
+      <li><a href="https://github.com/SnosMe/ooz-wasm" target="_blank" rel="noopener">ooz-wasm</a>, a WebAssembly build of the <a href="https://github.com/powzix/ooz" target="_blank" rel="noopener">ooz</a> decoder — decompresses the game's bundles (GPL-3.0-or-later)</li>
+      <li><a href="https://github.com/LakoMoor/openPOE2" target="_blank" rel="noopener">openPOE2</a> — the mesh, terrain and skeleton parsers follow its implementation (AGPL-3.0-only)</li>
+      <li><a href="https://github.com/trappuss/POE2AssetBrowser" target="_blank" rel="noopener">POE2AssetBrowser</a> — its format documentation informed material and attachment handling</li>
+    </ul>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
+  <main id="view">
+    <div id="toolbar">
+      <button id="tFrame" title="Frame model (F)">⤢ Frame</button>
+      <span class="sep"></span>
+      <button id="tTex" class="on" title="Textures (T)">Textures</button>
+      <button id="tNrm" class="on" title="Normal maps (N)">Normal maps</button>
+      <button id="tWire" title="Wireframe (W)">Wireframe</button>
+      <button id="tSkel" title="Skeleton (K)">Skeleton</button>
+      <button id="tHidden" title="Show helper/collision/hidden parts (H)">Hidden parts</button>
+      <button id="tSide" class="on" title="Render both faces">Double-sided</button>
+      <span class="sep"></span>
+      <button id="tGrid" class="on" title="Ground grid (G)">Grid</button>
+      <button id="tRot" title="Auto-rotate (R)">Rotate</button>
+      <select id="tLight" title="Lighting">
+        <option value="studio">Studio light</option>
+        <option value="soft">Soft light</option>
+        <option value="dramatic">Dramatic</option>
+        <option value="flat">Flat (unlit)</option>
+      </select>
+      <select id="tBg" title="Background">
+        <option value="#15181c">Dark</option>
+        <option value="#3a3f46">Grey</option>
+        <option value="#c9ccd1">Light</option>
+        <option value="#000000">Black</option>
+        <option value="#00b140">Green</option>
+      </select>
+      <button id="tShot" title="Save screenshot (P)">📷</button>
+    </div>
+    <div id="overlay"><div class="box" id="welcome">
+      <h2>Welcome</h2>
+      <p>1. Click <b>Choose game folder…</b> and select your Path of Exile 2 folder (or its <code>Bundles2</code> subfolder).</p>
+      <p class="dim">Chrome will ask to “Upload” the files — nothing is uploaded, this only lets the page read them on your PC.</p>
+      <p>2. Browse or search the list on the left. Use <b>↑ / ↓</b> to flip through models.</p>
+      <p class="dim">Everything runs locally in your browser — files are read straight from the game's bundles and never leave your PC. Requires a Chromium browser (Chrome / Edge) for folder access and BC7 texture support.</p>
+      <p class="dim">Unofficial fan tool — not affiliated with or endorsed by Grinding Gear Games.</p>
+    </div></div>
+    <div id="busy"></div>
+    <div id="loader" role="status" aria-live="polite">
+      <div class="card">
+        <div class="head"><div class="ring"></div><div><h2>Opening game folder</h2><div class="sub" id="ldSub">This only happens once per visit.</div></div></div>
+        <ol>
+          <li data-step="list"><span class="dot"></span><div>Chrome lists the game files<small>~60,000 files. Click <b>Upload</b> when asked — nothing leaves your PC. The page may freeze for a few seconds; that's normal.</small></div></li>
+          <li data-step="index"><span class="dot"></span><div>Reading the game index<small id="ldIndexMsg">Decompressing and listing models</small></div></li>
+        </ol>
+        <div class="bar"><div class="ind"></div><div class="fill" id="ldFill"></div></div>
+        <div class="foot"><span id="ldMsg">Waiting for your selection…</span><span id="ldTime"></span></div>
+      </div>
+    </div>
+    <div id="animbar">
+      <button id="aPlay" title="Play / pause (Space)">▶</button>
+      <select id="aSet" title="Animation set"></select>
+      <select id="aClip" title="Animation"></select>
+      <input type="range" id="aTime" min="0" max="1000" value="0">
+      <span class="t" id="aT">0.00 / 0.00</span>
+      <select id="aSpeed" title="Speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select>
+    </div>
+    <div id="hint">Left drag: rotate · Right drag: pan · Wheel: zoom · Double-click: focus point</div>
+  </main>
+
+  <aside id="info"><section><div class="empty">No model loaded.</div></section></aside>
+</div>
+
+<script>
+// Shown if the module below fails to load (e.g. offline / CDN blocked).
+window.__bootTimer = setTimeout(() => {
+  if (!window.__booted) { const s = document.getElementById('status'); s.className = 'err'; s.textContent = 'Failed to load libraries (three.js / ooz-wasm) from cdn.jsdelivr.net. An internet connection is needed the first time the page is opened.'; }
+}, 15000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { decompress, decompressUnsafe } from 'ooz-wasm';
+window.__booted = true; clearTimeout(window.__bootTimer);
+
+const $ = s => document.querySelector(s);
+const tick = () => new Promise(r => setTimeout(r, 0));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const baseName = p => p.slice(p.lastIndexOf('/') + 1);
+const dirName = p => p.slice(0, Math.max(0, p.lastIndexOf('/')));
+const norm = p => p.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+const fmtN = n => n.toLocaleString('en-US');
+
+/* ============================================================
+   Text / binary helpers
+   ============================================================ */
+const TD8 = new TextDecoder(), TD16 = new TextDecoder('utf-16le'), TE = new TextEncoder();
+function decodeText(b) {
+  if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) return TD16.decode(b.subarray(2));
+  if (b.length >= 3 && b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) return TD8.decode(b.subarray(3));
+  if (b.length >= 2 && (b[1] === 0 || b[0] === 0)) return TD16.decode(b);
+  return TD8.decode(b);
+}
+const F16 = (() => {
+  const t = new Float32Array(65536);
+  for (let h = 0; h < 65536; h++) {
+    const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
+    t[h] = e === 0 ? s * m * 5.960464477539063e-8 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * Math.pow(2, e - 15);
+  }
+  return t;
+})();
+
+// MurmurHash64A (seed 0x1337b33f) — how the bundle index hashes lower-case paths
+const M64 = 0xc6a4a7935bd1e995n, MASK64 = 0xffffffffffffffffn;
+function murmur64a(bytes, seed = 0x1337b33fn) {
+  const len = bytes.length;
+  let h = (seed ^ (BigInt(len) * M64 & MASK64)) & MASK64;
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const nb = len >> 3;
+  for (let i = 0; i < nb; i++) {
+    let k = dv.getBigUint64(i * 8, true);
+    k = (k * M64) & MASK64; k ^= k >> 47n; k = (k * M64) & MASK64;
+    h ^= k; h = (h * M64) & MASK64;
+  }
+  const rem = len & 7, t = nb * 8;
+  if (rem) { let k = 0n; for (let i = rem - 1; i >= 0; i--) k = (k << 8n) | BigInt(bytes[t + i]); h ^= k; h = (h * M64) & MASK64; }
+  h ^= h >> 47n; h = (h * M64) & MASK64; h ^= h >> 47n;
+  return h;
+}
+
+class Cur {
+  constructor(u8, p = 0) { this.b = u8; this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); this.p = p; }
+  chk(n) { if (this.p + n > this.b.length) throw new Error('unexpected end of data at byte ' + this.p); }
+  u8() { this.chk(1); return this.b[this.p++]; }
+  u16() { this.chk(2); const v = this.dv.getUint16(this.p, true); this.p += 2; return v; }
+  u32() { this.chk(4); const v = this.dv.getUint32(this.p, true); this.p += 4; return v; }
+  f32() { this.chk(4); const v = this.dv.getFloat32(this.p, true); this.p += 4; return v; }
+  skip(n) { this.chk(n); this.p += n; }
+  take(n) { this.chk(n); const s = this.b.subarray(this.p, this.p + n); this.p += n; return s; }
+  bbox() { const r = []; for (let i = 0; i < 6; i++) r.push(this.f32()); return r; }
+}
+
+/* ============================================================
+   Mesh formats (.smd / .fmt / .tgm — DOLm geometry blocks)
+   ============================================================ */
+function vertexLayout(fmt) {
+  const parts = {}; let s = 0;
+  const add = (n, size) => { parts[n] = s; s += size; };
+  add('pos', 12); add('nrm', 8);
+  if (fmt & 0x08) add('uv', 4);
+  if (fmt & 0x04) add('skin', 8);
+  if (fmt & 0x02) add('col', 4);
+  if (fmt & 0x01) add('uv2', 4);
+  if (fmt & 0x40) add('x40', 4);
+  return { parts, stride: s };
+}
+function readVertices(c, count, fmt, detectBias) {
+  const L = vertexLayout(fmt), st = L.stride;
+  c.chk(count * st);
+  const base = c.p, dv = c.dv, b = c.b;
+  const pos = new Float32Array(count * 3), nrm = new Float32Array(count * 3);
+  const uv = L.parts.uv !== undefined ? new Float32Array(count * 2) : null;
+  const skin = L.parts.skin !== undefined ? { idx: new Uint16Array(count * 4), w: new Float32Array(count * 4) } : null;
+  for (let i = 0; i < count; i++) {
+    const o = base + i * st;
+    pos[i * 3] = dv.getFloat32(o, true); pos[i * 3 + 1] = dv.getFloat32(o + 4, true); pos[i * 3 + 2] = dv.getFloat32(o + 8, true);
+    nrm[i * 3] = dv.getInt8(o + 12) / 127; nrm[i * 3 + 1] = dv.getInt8(o + 13) / 127; nrm[i * 3 + 2] = dv.getInt8(o + 14) / 127;
+    if (uv) { const u = o + L.parts.uv; uv[i * 2] = F16[dv.getUint16(u, true)]; uv[i * 2 + 1] = F16[dv.getUint16(u + 2, true)]; }
+    if (skin) {
+      const s = o + L.parts.skin; let sum = 0;
+      for (let k = 0; k < 4; k++) { skin.idx[i * 4 + k] = b[s + k]; sum += b[s + 4 + k]; }
+      for (let k = 0; k < 4; k++) skin.w[i * 4 + k] = sum ? b[s + 4 + k] / sum : (k === 0 ? 1 : 0);
+    }
+  }
+  if (detectBias) { // older versions store normals biased by 128 — pick whichever decoding gives unit vectors
+    let es = 0, eb = 0; const n = Math.min(count, 500);
+    for (let i = 0; i < n; i++) {
+      const o = base + i * st + 12;
+      es += Math.abs(Math.hypot(dv.getInt8(o), dv.getInt8(o + 1), dv.getInt8(o + 2)) / 127 - 1);
+      eb += Math.abs(Math.hypot(b[o] - 128, b[o + 1] - 128, b[o + 2] - 128) / 127 - 1);
+    }
+    if (eb < es) for (let i = 0; i < count; i++) { const o = base + i * st + 12; for (let k = 0; k < 3; k++) nrm[i * 3 + k] = (b[o + k] - 128) / 127; }
+  }
+  c.p = base + count * st;
+  return { pos, nrm, uv, skin };
+}
+function readIndices(c, verts, tris) {
+  const n = tris * 3;
+  if (verts < 0x10000) { c.chk(n * 2); const o = new Uint16Array(n); for (let i = 0; i < n; i++) o[i] = c.dv.getUint16(c.p + i * 2, true); c.p += n * 2; return o; }
+  c.chk(n * 4); const o = new Uint32Array(n); for (let i = 0; i < n; i++) o[i] = c.dv.getUint32(c.p + i * 4, true); c.p += n * 4; return o;
+}
+function parseDolm(c) {
+  const t = c.take(4);
+  if (t[0] !== 0x44 || t[1] !== 0x4f || t[2] !== 0x4c || t[3] !== 0x6d) throw new Error('missing DOLm geometry block');
+  const variant = c.u16(), lods = c.u8(), nShapes = c.u16(), fmt = c.u32();
+  const ext = []; for (let i = 0; i < lods; i++) ext.push([c.u32(), c.u32()]);
+  let out = null;
+  for (let l = 0; l < lods; l++) {
+    const [tris, verts] = ext[l];
+    const shapes = []; for (let s = 0; s < nShapes; s++) shapes.push({ start: c.u32(), count: c.u32() });
+    if (l === 0) { const index = readIndices(c, verts, tris); out = { ...readVertices(c, verts, fmt, false), index, shapes, fmt }; }
+    else { c.skip(tris * 3 * (verts < 0x10000 ? 2 : 4)); c.skip(verts * vertexLayout(fmt).stride); }
+  }
+  if (fmt & 0x40) { c.skip(36 * nShapes); if (variant === 2) c.skip(4 * nShapes); }
+  if (variant >= 4 && lods > 0) c.skip(4);
+  if (!out) out = { pos: new Float32Array(0), nrm: new Float32Array(0), uv: null, skin: null, index: new Uint16Array(0), shapes: [], fmt };
+  out.nShapes = nShapes; out.lods = lods;
+  return out;
+}
+const triStarts = (starts, total) => starts.map((s, i) => ({ start: s * 3, count: ((i + 1 < starts.length ? starts[i + 1] : total) - s) * 3 }));
+
+function parseSmd(u8) {
+  const c = new Cur(u8), version = c.u8();
+  if (version === 1 || version === 2) {
+    const tris = c.u32(), verts = c.u32(), fmt = c.u8(), nShapes = c.u16(); c.u32();
+    const bbox = c.bbox(); if (version === 2) c.u32();
+    const ext = []; for (let i = 0; i < nShapes; i++) ext.push([c.u32(), c.u32()]);
+    const names = ext.map(([len]) => TD16.decode(c.take(len)));
+    const index = readIndices(c, verts, tris);
+    const v = readVertices(c, verts, 0x0c | (fmt & 0x03), true);
+    const shapes = triStarts(ext.map(e => e[1]), tris); shapes.forEach((s, i) => s.name = names[i]);
+    return { ...v, index, shapes, bbox, version, lods: 1 };
+  }
+  if (version < 3) throw new Error('unsupported .smd version ' + version);
+  c.u8(); const nShapes = c.u16(); c.u32(); const bbox = c.bbox();
+  const d = parseDolm(c);
+  try { const lens = []; for (let i = 0; i < nShapes; i++) lens.push(c.u32()); lens.forEach((len, i) => { const n = TD16.decode(c.take(len)); if (d.shapes[i]) d.shapes[i].name = n; }); } catch (e) { }
+  return { ...d, bbox, version };
+}
+
+function parseFmt(u8) {
+  const c = new Cur(u8), version = c.u8();
+  const counts = version < 9 ? [c.u32(), c.u32()] : null;
+  const nShapes = c.u16(), subs = c.u8(); c.u16(); const d3s = c.u8(); const bbox = c.bbox();
+  let mesh, refs; const d1 = [];
+  if (counts) {
+    const [tris, verts] = counts, vf = version >= 8 ? c.u32() : 0;
+    refs = []; for (let i = 0; i < nShapes; i++) refs.push([c.u32(), c.u32(), c.u32()]);
+    for (let i = 0; i < subs; i++) { c.u8(); d1.push(c.u8()); c.u32(); }
+    const index = readIndices(c, verts, tris);
+    mesh = { ...readVertices(c, verts, 0x08 | (vf === 1 ? 0x40 : 0), true), index, shapes: triStarts(refs.map(r => r[2]), tris), lods: 1 };
+  } else {
+    mesh = parseDolm(c);
+    refs = []; for (let i = 0; i < nShapes; i++) refs.push([c.u32(), c.u32()]);
+    for (let i = 0; i < subs; i++) { c.u8(); d1.push(c.u8()); c.u32(); }
+  }
+  try {
+    for (const n of d1) c.skip(12 * n);
+    c.skip((version < 3 ? 45 : version === 3 ? 70 : version < 6 ? 78 : version === 6 ? 83 : 87) * d3s);
+    const len = c.u32(), tb = c.take(len * 2);
+    const tbl = new Uint16Array(len); for (let i = 0; i < len; i++) tbl[i] = tb[i * 2] | tb[i * 2 + 1] << 8;
+    const read = off => { let e = off; while (e < len && tbl[e] !== 0) e++; return String.fromCharCode.apply(null, Array.from(tbl.subarray(off, e))); };
+    mesh.shapes.forEach((s, i) => { if (refs[i]) { s.name = read(refs[i][0]); s.material = read(refs[i][1]); } });
+  } catch (e) { }
+  if (!mesh.shapes.some(s => s.material && /\.mat$/i.test(s.material))) { // fall back: scan the tail for material paths
+    const start = Math.max(0, u8.length - 65536) & ~1;
+    const mats = TD16.decode(u8.subarray(start)).match(/[A-Za-z0-9_\/\.\- ]+\.mat/g) || [];
+    if (mats.length) mesh.shapes.forEach((s, i) => s.material = mats[Math.min(i, mats.length - 1)]);
+  }
+  // later parts of a group leave the material empty: inherit
+  let last = ''; for (const s of mesh.shapes) { if (s.material && /\.mat$/i.test(s.material)) last = s.material; else s.material = last; }
+  mesh.bbox = bbox; mesh.version = version;
+  return mesh;
+}
+
+function parseTgm(u8) {
+  const c = new Cur(u8), version = c.u8(), bbox = c.bbox(), parts = [];
+  if (version < 9) {
+    const info = []; for (let i = 0; i < 2; i++) info.push([c.u16(), c.u32(), c.u32()]);
+    const vf = c.u8(); c.u8(); if (version === 8) c.u32();
+    for (let pi = 0; pi < 2; pi++) {
+      const [ns, verts, tris] = info[pi], shapes = [], slots = [];
+      for (let i = 0; i < ns; i++) { slots.push(c.u16()); c.skip(24); shapes.push({ start: c.u32(), count: c.u32() }); }
+      const fmt = pi === 0 ? 0x08 : (version >= 4 && vf === 3 ? 0x09 : version >= 4 && vf === 2 ? 0x01 : 0);
+      const v = readVertices(c, verts, fmt, true);
+      parts.push({ ...v, index: readIndices(c, verts, tris), shapes, slots });
+    }
+  } else {
+    c.u16(); c.u16(); c.u8(); c.u8();
+    for (let pi = 0; pi < 2; pi++) {
+      const m = parseDolm(c), slots = [];
+      for (let i = 0; i < m.nShapes; i++) { slots.push(version === 9 || pi === 1 ? c.u16() : c.u32()); if (version >= 12 && pi === 0) c.u16(); c.skip(24); }
+      parts.push({ ...m, slots });
+    }
+  }
+  return { version, bbox, main: parts[0], ground: parts[1] };
+}
+
+/* ============================================================
+   Text formats (.sm / .tgt / .ao / .mat)
+   ============================================================ */
+function parseSm(u8) {
+  const text = decodeText(u8); let smd = null, materials = [], remaining = 0;
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim(); let m;
+    if ((m = line.match(/^SkinnedMeshData\s+"([^"]*)"/))) smd = m[1];
+    else if ((m = line.match(/^Materials\s+(\d+)/))) remaining = +m[1];
+    else if (remaining > 0 && (m = line.match(/^"([^"]*)"\s*(\d*)/))) { materials.push([m[1], parseInt(m[2]) || 1]); remaining--; }
+  }
+  return { smd, materials, text };
+}
+function parseTgt(u8) {
+  const text = decodeText(u8);
+  let size = [1, 1], root = null, materials = [], remaining = 0, inRuns = false, runs = [];
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim(); let m;
+    if (inRuns && line && /^[\d\s]+$/.test(line) && runs.length < size[0] * size[1]) {
+      const nums = line.split(/\s+/).map(Number), n = nums[0], rest = nums.slice(1);
+      const stride = n > 0 && rest.length === n * 3 ? 3 : 2, r = [];
+      for (let i = 0; i + stride <= rest.length; i += stride) r.push([rest[i], rest[i + stride - 1]]);
+      runs.push(r); continue;
+    }
+    if (remaining > 0 && (m = line.match(/^"([^"]*)"/))) { materials.push(m[1]); remaining--; continue; }
+    if ((m = line.match(/^Size\s+(\d+)\s+(\d+)/))) size = [+m[1], +m[2]];
+    else if ((m = line.match(/^TileMesh(?:Root)?\s+"([^"]*)"/))) root = m[1];
+    else if ((m = line.match(/^NormalMaterials\s*(\d+)/))) remaining = +m[1];
+    else if (line.startsWith('SubTileMaterialIndices')) inRuns = true;
+  }
+  return { size, root, materials, runs, text };
+}
+function parseAoText(txt) {
+  const out = { extends: [], entries: [], clearAttached: false };
+  const stack = []; let pending = null, inStr = false;
+  for (const raw of txt.split(/\r?\n/)) {
+    const l = raw.trim(); let m;
+    if (inStr) { if (l.includes("'")) inStr = false; continue; }
+    if (!l || l.startsWith('//')) continue;
+    if ((m = l.match(/^extends\s+"([^"]*)"/))) { if (m[1] !== 'nothing') out.extends.push(m[1]); continue; }
+    if (l === '{') { stack.push(pending || '?'); pending = null; continue; }
+    if (l === '}') { stack.pop(); continue; }
+    if ((m = l.match(/^([A-Za-z_][\w.]*)\s*=\s*"([^"]*)"/))) { out.entries.push({ block: stack[stack.length - 1] || '', key: m[1], value: m[2] }); continue; }
+    if (/^clear_inherited_attached_objects\s*=\s*true/.test(l)) { out.entries.push({ block: stack[stack.length - 1] || '', key: 'clear_inherited_attached_objects', value: 'true' }); continue; }
+    if ((m = l.match(/^[A-Za-z_][\w.]*\s*=\s*'(.*)$/))) { if (!m[1].includes("'")) inStr = true; continue; }
+    if ((m = l.match(/^([A-Za-z_]\w*)\s*\{\s*$/))) { stack.push(m[1]); continue; }
+    if ((m = l.match(/^([A-Za-z_]\w*)$/))) { pending = m[1]; continue; }
+  }
+  return out;
+}
+function parseMat(u8) {
+  const text = decodeText(u8).replace(/^\uFEFF/, '');
+  let j; try { j = JSON.parse(text); } catch (e) { return { error: 'unreadable material', graphs: [], tex: {}, text }; }
+  const res = { graphs: [], tex: {}, text };
+  for (const g of j.graphinstances || []) {
+    if (g.parent) res.graphs.push(g.parent);
+    for (const cp of g.custom_parameters || []) {
+      const p = (cp.parameters || []).find(p => p && p.path);
+      if (p) res.tex[cp.name] = p.path;
+    }
+  }
+  const lg = res.graphs.join(' ').toLowerCase();
+  res.invisible = /shadowonly|transparentobjects|invisible|nodraw/.test(lg);
+  res.alphaMode = /alphatest|cutout/.test(lg) ? 'mask' : /additive|glowadd|forceadd/.test(lg) ? 'add' : /alphablend|forcealpha\b|forcealpha\.|transparen/.test(lg) ? 'blend' : 'opaque';
+  const pick = re => { for (const [k, v] of Object.entries(res.tex)) if (re.test(k)) return v; return null; };
+  res.albedo = pick(/^(base_?colou?r_texture|albedo|masked_at_colou?r|diffuse|colour_?tex|color_?tex)/i) || pick(/albedo|base_?colou?r|diffuse/i) || pick(/colou?r/i);
+  if (!res.albedo) { const t = (j.textures || []).map(t => t.filename).filter(Boolean); res.albedo = t.find(f => /colou?r|albedo|diffuse/i.test(f)) || (Object.keys(res.tex).length === 1 ? Object.values(res.tex)[0] : null); }
+  res.normal = pick(/normal/i);
+  res.glow = pick(/^glow_tex$|emissive_?tex|^glow$/i);
+  return res;
+}
+
+/* ============================================================
+   .ast — skeleton + animation clips
+   ============================================================ */
+function parseAst(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const version = u8[0], count = u8[1]; let p = 8;
+  const raw = [];
+  for (let i = 0; i < count; i++) {
+    const sib = u8[p], child = u8[p + 1], m = new Float32Array(16);
+    for (let k = 0; k < 16; k++) m[k] = dv.getFloat32(p + 2 + k * 4, true);
+    p += 66;
+    const nl = u8[p]; p += 1 + (version >= 8 ? 1 : 0);
+    raw.push({ sib: sib === 255 ? -1 : sib, child: child === 255 ? -1 : child, m, name: TD8.decode(u8.subarray(p, p + nl)) });
+    p += nl;
+  }
+  const parent = new Array(count).fill(-1);
+  raw.forEach((b, i) => { let c = b.child, g = 0; while (c >= 0 && c < count && g++ < 256) { parent[c] = i; c = raw[c].sib; } });
+  const bones = raw.map((b, i) => ({ name: b.name, parent: parent[i], m: b.m }));
+  const lights = u8[7];
+  for (let i = 0; i < lights; i++) { const nl = u8[p]; p += 1 + 51 + (version >= 7 ? 4 : 0) + (version >= 9 ? 4 : 0) + nl; }
+  const animCount = u8[3] | u8[4] << 8, anims = [];
+  let blob = null;
+  if (version < 8) {
+    // older files keep each clip's track records inline: [tracks][?][fps][flags][nameLen] name, then the records
+    try {
+      for (let i = 0; i < animCount; i++) {
+        const nTracks = u8[p], fps = u8[p + 2], nl = u8[p + 4];
+        const name = TD8.decode(u8.subarray(p + 5, p + 5 + nl)); p += 5 + nl;
+        const start = p;
+        for (let t = 0; t < nTracks; t++) {
+          p += 5; let n = 0; const c = [];
+          for (let k = 0; k < 6; k++) { c.push(dv.getUint32(p, true)); p += 4; }
+          n = c[0] * 4 + c[1] * 5 + c[2] * 4 + c[3] * 4 + c[4] * 5 + c[5] * 4;
+          p += n * 4;
+          if (p > u8.length) throw new Error('truncated');
+        }
+        anims.push({ name, fps: fps || 30, nTracks, inline: u8.subarray(start, p) });
+      }
+    } catch (e) { anims.length = 0; }
+  } else {
+    try {
+      for (let i = 0; i < animCount; i++) {
+        const nTracks = u8[p], fps = u8[p + 2]; let q = p + 4; if (version >= 10) q++;
+        const nl = u8[q++]; let pl = 0; if (version >= 11) pl = u8[q++];
+        const off = dv.getUint32(q, true), size = dv.getUint32(q + 4, true); q += 8;
+        const name = TD8.decode(u8.subarray(q, q + nl)); q += nl; q += pl;
+        anims.push({ name, fps: fps || 30, nTracks, off, size }); p = q;
+      }
+      if (animCount && p < u8.length) blob = u8.slice(p);
+    } catch (e) { anims.length = 0; }
+  }
+  return { version, bones, anims, blob, decoded: null };
+}
+function astTracks(ast, a) {
+  let d;
+  if (a.inline) d = a.inline;
+  else {
+    if (!ast.blob) throw new Error('no animation data');
+    if (!ast.decoded) ast.decoded = decodeBundleSync(ast.blob);
+    d = ast.decoded.subarray(a.off, a.off + a.size);
+  }
+  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  let p = 0;
+  const u32 = () => { const v = dv.getUint32(p, true); p += 4; return v; };
+  const keys = (n, w) => { const o = new Float32Array(n * w); for (let i = 0; i < n * w; i++) { o[i] = dv.getFloat32(p, true); p += 4; } return o; };
+  const out = [];
+  for (let t = 0; t < a.nTracks; t++) {
+    p += 1;
+    const bone = u32(), ns = u32(), nr = u32(), np = u32(), n2 = u32(), n3 = u32(), n4 = u32();
+    if (ast.version >= 10) u32();
+    const scale = keys(ns, 4), rot = keys(nr, 5), pos = keys(np, 4);
+    keys(n2, 4); keys(n3, 5); keys(n4, 4);
+    out.push({ bone, scale, rot, pos });
+  }
+  return out;
+}
+
+/* ============================================================
+   .dds
+   ============================================================ */
+const DXGI = { 71: 'BC1', 72: 'BC1s', 74: 'BC2', 75: 'BC2s', 77: 'BC3', 78: 'BC3s', 80: 'BC4', 81: 'BC4', 83: 'BC5', 84: 'BC5', 95: 'BC6Hu', 96: 'BC6Hs', 98: 'BC7', 99: 'BC7s', 28: 'RGBA8', 29: 'RGBA8s', 87: 'BGRA8', 91: 'BGRA8s', 61: 'R8' };
+function parseDds(u8) {
+  if (u8[0] === 0x2a) return { redirect: TD8.decode(u8.subarray(1)).replace(/\0[\s\S]*$/, '').trim() };
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (u8.length < 128 || dv.getUint32(0, true) !== 0x20534444) throw new Error('not a DDS file');
+  const height = dv.getUint32(12, true), width = dv.getUint32(16, true), mipCount = Math.max(1, dv.getUint32(28, true));
+  const pfFlags = dv.getUint32(80, true), fourCC = String.fromCharCode(u8[84], u8[85], u8[86], u8[87]);
+  let off = 128, fmt;
+  if (fourCC === 'DX10') { const g = dv.getUint32(128, true); fmt = DXGI[g] || ('DXGI#' + g); off = 148; }
+  else if (pfFlags & 4) fmt = { DXT1: 'BC1', DXT2: 'BC2', DXT3: 'BC2', DXT4: 'BC3', DXT5: 'BC3', ATI1: 'BC4', BC4U: 'BC4', ATI2: 'BC5', BC5U: 'BC5' }[fourCC] || fourCC;
+  else { const bits = dv.getUint32(88, true), rmask = dv.getUint32(92, true); fmt = bits === 32 ? (rmask === 0xff ? 'RGBA8' : 'BGRA8') : bits === 8 ? 'R8' : 'RGB' + bits; }
+  const base = fmt.replace(/s$/, '');
+  const block = /^BC/.test(fmt), bpb = (base === 'BC1' || base === 'BC4') ? 8 : 16;
+  const bpp = base === 'R8' ? 1 : 4;
+  const mips = []; let w = width, h = height;
+  for (let i = 0; i < mipCount; i++) {
+    const size = block ? Math.max(1, (w + 3) >> 2) * Math.max(1, (h + 3) >> 2) * bpb : w * h * bpp;
+    if (off + size > u8.length) break;
+    mips.push({ data: u8.subarray(off, off + size), width: w, height: h });
+    off += size; w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+  }
+  return { width, height, format: fmt, mips };
+}
+
+/* ============================================================
+   Storage: game folder access + bundles
+   ============================================================ */
+const S = { kind: null, files: null, base: null, fileObjs: new Map() };
+async function getFileObj(rel) {
+  let f = S.fileObjs.get(rel);
+  if (f) return f;
+  f = S.files.get(rel.toLowerCase());
+  if (!f) throw new Error('missing file ' + rel);
+  S.fileObjs.set(rel, f);
+  return f;
+}
+async function readRange(rel, start, end) {
+  if (S.kind === 'url') {
+    const r = await fetch(S.base + rel.split('/').map(encodeURIComponent).join('/'), { headers: { Range: `bytes=${start}-${end - 1}` } });
+    if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + rel);
+    const b = new Uint8Array(await r.arrayBuffer());
+    return r.status === 206 ? b : b.subarray(start, end);
+  }
+  const f = await getFileObj(rel);
+  return new Uint8Array(await f.slice(start, end).arrayBuffer());
+}
+async function readWhole(rel) {
+  if (S.kind === 'url') { const r = await fetch(S.base + rel); if (!r.ok) throw new Error('HTTP ' + r.status + ' for ' + rel); return new Uint8Array(await r.arrayBuffer()); }
+  return new Uint8Array(await (await getFileObj(rel)).arrayBuffer());
+}
+
+function decodeBundleSync(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const usize = dv.getUint32(0, true), bc = dv.getUint32(36, true), gran = dv.getUint32(40, true);
+  let p = 60 + bc * 4; const out = new Uint8Array(usize);
+  for (let i = 0, o = 0; i < bc; i++) {
+    const cs = dv.getUint32(60 + i * 4, true), raw = Math.min(gran, usize - o);
+    out.set(decompressUnsafe(buf.subarray(p, p + cs), raw), o); o += raw; p += cs;
+  }
+  return out;
+}
+async function decodeBundleAsync(buf, onProgress) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const usize = dv.getUint32(0, true), bc = dv.getUint32(36, true), gran = dv.getUint32(40, true);
+  let p = 60 + bc * 4; const out = new Uint8Array(usize);
+  for (let i = 0, o = 0; i < bc; i++) {
+    const cs = dv.getUint32(60 + i * 4, true), raw = Math.min(gran, usize - o);
+    out.set(decompressUnsafe(buf.subarray(p, p + cs), raw), o); o += raw; p += cs;
+    if ((i & 31) === 31) { onProgress && onProgress(i / bc); await tick(); }
+  }
+  return out;
+}
+
+const BUNDLES = new Map();
+function bundleInfo(name) {
+  let pr = BUNDLES.get(name);
+  if (!pr) {
+    pr = (async () => {
+      const rel = name + '.bundle.bin';
+      const h = await readRange(rel, 0, 60), dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+      const usize = dv.getUint32(0, true), bc = dv.getUint32(36, true), gran = dv.getUint32(40, true);
+      const tb = await readRange(rel, 60, 60 + bc * 4), tdv = new DataView(tb.buffer, tb.byteOffset, tb.byteLength);
+      const offs = new Float64Array(bc + 1); let o = 60 + bc * 4;
+      for (let i = 0; i < bc; i++) { offs[i] = o; o += tdv.getUint32(i * 4, true); }
+      offs[bc] = o;
+      return { rel, usize, gran, bc, offs };
+    })();
+    BUNDLES.set(name, pr); pr.catch(() => BUNDLES.delete(name));
+  }
+  return pr;
+}
+const BLOCKS = new Map(); let blockBytes = 0; const BLOCK_LIMIT = 384 << 20;
+function blockPut(k, v) {
+  BLOCKS.set(k, v); blockBytes += v.length;
+  while (blockBytes > BLOCK_LIMIT && BLOCKS.size > 1) { const [fk, fv] = BLOCKS.entries().next().value; BLOCKS.delete(fk); blockBytes -= fv.length; }
+}
+function blockGet(k) { const v = BLOCKS.get(k); if (v) { BLOCKS.delete(k); BLOCKS.set(k, v); } return v; }
+async function readBundle(name, offset, size) {
+  const out = new Uint8Array(size); if (!size) return out;
+  const bi = await bundleInfo(name);
+  const first = Math.floor(offset / bi.gran), last = Math.floor((offset + size - 1) / bi.gran);
+  const local = new Map(), need = [];
+  for (let i = first; i <= last; i++) { const b = blockGet(name + '#' + i); if (b) local.set(i, b); else need.push(i); }
+  if (need.length) {
+    const a = need[0], z = need[need.length - 1];
+    const raw = await readRange(bi.rel, bi.offs[a], bi.offs[z + 1]);
+    for (const i of need) {
+      const rawSize = Math.min(bi.gran, bi.usize - i * bi.gran);
+      const blk = decompress(raw.subarray(bi.offs[i] - bi.offs[a], bi.offs[i + 1] - bi.offs[a]), rawSize);
+      local.set(i, blk); blockPut(name + '#' + i, blk);
+    }
+  }
+  for (let i = first; i <= last; i++) {
+    const blk = local.get(i), bStart = i * bi.gran;
+    const s = Math.max(offset, bStart), e = Math.min(offset + size, bStart + blk.length);
+    out.set(blk.subarray(s - bStart, e - bStart), s - offset);
+  }
+  return out;
+}
+
+/* ============================================================
+   Index (_.index.bin)
+   ============================================================ */
+const IDX = { bundles: [], table: null, tdv: null, slots: null, mask: 0, entries: [], astByDir: new Map(), fileCount: 0 };
+function lookup(path) {
+  if (!IDX.slots) return null;
+  const h = murmur64a(TE.encode(norm(path)));
+  const lo = Number(h & 0xffffffffn) >>> 0, hi = Number(h >> 32n) >>> 0, t = IDX.tdv;
+  let s = lo & IDX.mask;
+  for (;;) {
+    const i = IDX.slots[s];
+    if (i === -1) return null;
+    const o = i * 20;
+    if (t.getUint32(o, true) === lo && t.getUint32(o + 4, true) === hi) return { bundle: t.getUint32(o + 8, true), offset: t.getUint32(o + 12, true), size: t.getUint32(o + 16, true) };
+    s = (s + 1) & IDX.mask;
+  }
+}
+const exists = p => !!lookup(p);
+async function readGameFile(path) {
+  const r = lookup(path);
+  if (!r) throw new Error('file not found in the index: ' + path);
+  return readBundle(IDX.bundles[r.bundle], r.offset, r.size);
+}
+async function tryRead(path) { try { return lookup(path) ? await readGameFile(path) : null; } catch (e) { console.warn(path, e); return null; } }
+
+const TYPES = { ao: 'Object (.ao)', sm: 'Skinned mesh (.sm)', fmt: 'Static mesh (.fmt)', tgt: 'Terrain tile (.tgt)' };
+async function loadIndex() {
+  setStatus('Reading _.index.bin…'); setProgress(0.01);
+  const raw = await readWhole('_.index.bin');
+  setStatus('Decompressing index…');
+  let data = await decodeBundleAsync(raw, f => setProgress(0.05 + f * 0.35));
+  const dv = new DataView(data.buffer);
+  let p = 0;
+  const bc = dv.getUint32(p, true); p += 4;
+  const bundles = new Array(bc);
+  for (let i = 0; i < bc; i++) { const n = dv.getUint32(p, true); p += 4; bundles[i] = TD8.decode(data.subarray(p, p + n)); p += n + 4; }
+  const fc = dv.getUint32(p, true); p += 4;
+  const table = data.slice(p, p + fc * 20); p += fc * 20;
+  const tdv = new DataView(table.buffer);
+  let cap = 1; while (cap < fc * 1.5) cap <<= 1;
+  const slots = new Int32Array(cap).fill(-1), mask = cap - 1;
+  setStatus('Building file table…'); setProgress(0.42); await tick();
+  for (let i = 0; i < fc; i++) { let s = tdv.getUint32(i * 20, true) & mask; while (slots[s] !== -1) s = (s + 1) & mask; slots[s] = i; }
+  const dc = dv.getUint32(p, true); p += 4;
+  const dirs = new Uint32Array(dc * 2);
+  for (let i = 0; i < dc; i++) { dirs[i * 2] = dv.getUint32(p + 8, true); dirs[i * 2 + 1] = dv.getUint32(p + 12, true); p += 20; }
+  setStatus('Decompressing path table…'); await tick();
+  const dirData = await decodeBundleAsync(data.subarray(p), f => setProgress(0.45 + f * 0.25));
+  data = null;
+  IDX.bundles = bundles; IDX.table = table; IDX.tdv = tdv; IDX.slots = slots; IDX.mask = mask; IDX.fileCount = fc;
+  // Generate paths, keeping only the ones the viewer lists (and skeletons, used for lookups).
+  setStatus('Listing models…');
+  const entries = [], astByDir = new Map();
+  const extOf = (q, e) => { // examine the bytes just before the terminator
+    const n = e - q; if (n < 3) return null;
+    const b = dirData;
+    if (b[e - 3] === 46 && b[e - 2] === 97 && b[e - 1] === 111) return 'ao';
+    if (b[e - 3] === 46 && b[e - 2] === 115 && b[e - 1] === 109) return 'sm';
+    if (n >= 4 && b[e - 4] === 46) {
+      const x = String.fromCharCode(b[e - 3], b[e - 2], b[e - 1]);
+      if (x === 'fmt' || x === 'tgt' || x === 'ast') return x;
+    }
+    return null;
+  };
+  for (let d = 0; d < dc; d++) {
+    let q = dirs[d * 2]; const end = q + dirs[d * 2 + 1];
+    let base = false; const temp = [];
+    while (q < end) {
+      let idx = dirData[q] | dirData[q + 1] << 8 | dirData[q + 2] << 16 | dirData[q + 3] << 24; q += 4;
+      if (idx === 0) { base = !base; if (base) temp.length = 0; continue; }
+      idx -= 1;
+      const e = dirData.indexOf(0, q);
+      if (base) { let s = TD8.decode(dirData.subarray(q, e)); if (idx < temp.length) s = temp[idx] + s; temp.push(s); }
+      else {
+        let t = extOf(q, e);
+        if (t || e - q < 4) {
+          let s = TD8.decode(dirData.subarray(q, e)); if (idx < temp.length) s = temp[idx] + s;
+          if (!t) { const m = s.match(/\.(ao|sm|fmt|tgt|ast)$/); t = m && m[1]; }
+          if (t === 'ast') { const dn = dirName(s); let l = astByDir.get(dn); if (!l) astByDir.set(dn, l = []); l.push(s); }
+          else if (t) entries.push({ p: s, t });
+        }
+      }
+      q = e + 1;
+    }
+    if ((d & 2047) === 2047) { setProgress(0.7 + 0.28 * d / dc); await tick(); }
+  }
+  entries.sort((a, b) => a.p < b.p ? -1 : a.p > b.p ? 1 : 0);
+  IDX.entries = entries; IDX.astByDir = astByDir;
+  setProgress(1);
+}
+
+/* ============================================================
+   Status helpers
+   ============================================================ */
+function setStatus(msg, err) {
+  const s = $('#status'); s.textContent = msg; s.className = err ? 'err' : '';
+  if (LD.step === 'index' && msg && !err) $('#ldIndexMsg').textContent = msg;
+}
+function setProgress(f) {
+  const p = $('#prog');
+  if (LD.step === 'index') $('#ldFill').style.transform = `scaleX(${Math.max(0, Math.min(1, f || 0))})`;
+  if (f == null || f >= 1) { p.style.display = 'none'; return; }
+  p.style.display = 'block'; p.firstElementChild.style.width = (f * 100).toFixed(1) + '%';
+}
+
+/* Folder-opening loader: steps pick → list → index */
+const LD = { step: null, t0: 0, timer: 0 };
+const LD_STEPS = ['list', 'index'];
+function loaderShow(step) {
+  $('#loader').classList.add('show');
+  if (!LD.t0) { LD.t0 = performance.now(); LD.timer = setInterval(() => { $('#ldTime').textContent = Math.round((performance.now() - LD.t0) / 1000) + ' s'; }, 250); $('#ldTime').textContent = ''; }
+  loaderStep(step);
+}
+function loaderStep(step) {
+  LD.step = step;
+  const k = LD_STEPS.indexOf(step);
+  document.querySelectorAll('#loader li').forEach((li, i) => { li.classList.toggle('done', i < k); li.classList.toggle('active', i === k); });
+  $('#loader').classList.toggle('determinate', step === 'index');
+  if (step === 'index') { $('#ldFill').style.transform = 'scaleX(0)'; $('#ldIndexMsg').textContent = 'Decompressing and listing models'; }
+  $('#ldMsg').textContent = step === 'list' ? 'Waiting for Chrome — may take 10–30 s…' : 'Almost there…';
+}
+function loaderHide() { $('#loader').classList.remove('show'); clearInterval(LD.timer); LD.t0 = 0; LD.step = null; }
+function busy(msg) { const b = $('#busy'); if (msg) { b.textContent = msg; b.style.display = 'block'; } else b.style.display = 'none'; }
+
+/* ============================================================
+   Folder selection
+   ============================================================ */
+// A classic folder <input>: Chrome's folder-access API refuses anything under "Program Files"
+// (where Steam installs the game), but the folder input works everywhere.
+function pickFolder() {
+  $('#dirInput').value = '';
+  $('#dirInput').click();
+  // No popup while the dialog is open (the user is in charge then). When the page gets focus back the
+  // dialog has closed: Chrome is now listing the files, so show the loader — unless it was cancelled.
+  LD.armed = true; LD.cancelled = false;
+  const reveal = () => {
+    if (!LD.armed) return; LD.armed = false;
+    setTimeout(() => { if (!LD.cancelled && !LD.step) loaderShow('list'); }, 250); // 'cancel' may arrive right after focus
+  };
+  setTimeout(() => window.addEventListener('focus', reveal, { once: true }), 300);
+  let lostFocus = false;
+  const poll = setInterval(() => {
+    if (!LD.armed) { clearInterval(poll); return; }
+    if (!document.hasFocus()) lostFocus = true; else if (lostFocus) { clearInterval(poll); reveal(); }
+  }, 200);
+}
+function useFileList(list) {
+  if (!list || !list.length) { loaderHide(); return; }
+  loaderShow('index');
+  setStatus(`Preparing ${fmtN(list.length)} files…`);
+  const map = new Map();
+  for (const f of list) {
+    const rp = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+    const i = rp.toLowerCase().indexOf('bundles2/');
+    if (i >= 0) map.set(rp.slice(i + 9).toLowerCase(), f);
+  }
+  // Empty the <input> right away. Chrome serializes the paths of every file in a file input into the
+  // page's session state and re-sends it (~66 MB for the game folder) whenever any form control changes,
+  // which stalled the whole browser. The File objects in `map` stay readable.
+  $('#dirInput').value = '';
+  if (!map.has('_.index.bin')) { loaderHide(); setStatus('Bundles2/_.index.bin not found in the selected folder.', true); return; }
+  S.kind = 'files'; S.files = map; S.fileObjs.clear();
+  start();
+}
+
+let started = false;
+async function start() {
+  if (started) return; started = true;
+  $('#pick').disabled = true;
+  $('#overlay').style.display = 'none';
+  loaderShow('index');
+  try {
+    const t0 = performance.now();
+    await loadIndex();
+    $('#ldIndexMsg').textContent = 'Building the model list…'; await tick();
+    $('#q').disabled = false;
+    buildChips(); rebuildList();
+    loaderHide();
+    setStatus(`${fmtN(IDX.entries.length)} models · ${fmtN(IDX.fileCount)} files indexed (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
+    $('#q').focus();
+    const last = localStorage.getItem('poe2.last'); if (last && IDX.entries.find(e => e.p === last)) revealPath(last);
+  } catch (e) {
+    console.error(e); started = false; $('#pick').disabled = false; loaderHide();
+    setStatus('Failed to load the index: ' + e.message, true); setProgress(null);
+  }
+}
+
+/* ============================================================
+   Model list (tree + search, virtualized)
+   ============================================================ */
+const LIST = { rows: [], sel: -1, mode: 'tree', tree: null, open: new Set(['art', 'metadata']), filters: { ao: true, sm: true, fmt: true, tgt: true }, query: '' };
+const ROW_H = 22;
+function buildChips() {
+  const counts = {}; for (const e of IDX.entries) counts[e.t] = (counts[e.t] || 0) + 1;
+  const c = $('#chips'); c.innerHTML = '';
+  for (const t of Object.keys(TYPES)) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (LIST.filters[t] ? ' on' : ''); b.title = TYPES[t];
+    b.innerHTML = `.${t}<span class="n">${fmtN(counts[t] || 0)}</span>`;
+    b.onclick = () => { LIST.filters[t] = !LIST.filters[t]; b.classList.toggle('on', LIST.filters[t]); rebuildList(); };
+    c.appendChild(b);
+  }
+}
+function filtered() { return IDX.entries.filter(e => LIST.filters[e.t]); }
+function buildTree(list) {
+  const root = { name: '', path: '', dirs: new Map(), files: [], n: 0 };
+  for (const e of list) {
+    const parts = e.p.split('/'); let node = root; node.n++;
+    for (let i = 0; i < parts.length - 1; i++) {
+      let c = node.dirs.get(parts[i]);
+      if (!c) { c = { name: parts[i], path: node.path ? node.path + '/' + parts[i] : parts[i], dirs: new Map(), files: [], n: 0 }; node.dirs.set(parts[i], c); }
+      node = c; node.n++;
+    }
+    node.files.push(e);
+  }
+  return root;
+}
+function flattenTree() {
+  const rows = [];
+  const walk = (node, depth) => {
+    const ds = [...node.dirs.values()].sort((a, b) => a.name < b.name ? -1 : 1);
+    for (const d of ds) {
+      // collapse single-child chains for readability
+      let label = d.name, cur = d;
+      while (cur.files.length === 0 && cur.dirs.size === 1) { cur = cur.dirs.values().next().value; label += '/' + cur.name; }
+      const open = LIST.open.has(cur.path);
+      rows.push({ kind: 'dir', node: cur, label, depth, open });
+      if (open) walk(cur, depth + 1);
+    }
+    for (const f of node.files) rows.push({ kind: 'file', e: f, depth });
+  };
+  walk(LIST.tree, 0);
+  return rows;
+}
+function rebuildList(keepSel) {
+  const prevKey = keepSel !== false ? rowKey(LIST.rows[LIST.sel]) : null;
+  const q = LIST.query.trim().toLowerCase();
+  if (q) {
+    LIST.mode = 'search';
+    const toks = q.split(/\s+/);
+    const res = [];
+    for (const e of IDX.entries) if (LIST.filters[e.t] && toks.every(t => e.p.includes(t))) res.push({ kind: 'file', e, depth: 0 });
+    LIST.rows = res;
+    $('#count').textContent = `${fmtN(res.length)} match${res.length === 1 ? '' : 'es'}`;
+  } else {
+    LIST.mode = 'tree';
+    const list = filtered();
+    LIST.tree = buildTree(list);
+    LIST.rows = flattenTree();
+    $('#count').textContent = `${fmtN(list.length)} models`;
+  }
+  LIST.sel = prevKey ? LIST.rows.findIndex(r => rowKey(r) === prevKey) : -1;
+  renderList(true);
+}
+function refreshTree() { const key = rowKey(LIST.rows[LIST.sel]); LIST.rows = flattenTree(); LIST.sel = LIST.rows.findIndex(r => rowKey(r) === key); renderList(); }
+const rowKey = r => r ? (r.kind === 'dir' ? 'd:' + r.node.path : 'f:' + r.e.p) : null;
+function renderList(resetScroll) {
+  const el = $('#list'), sp = el.firstElementChild;
+  sp.style.height = LIST.rows.length * ROW_H + 'px';
+  if (resetScroll && LIST.sel < 0) el.scrollTop = 0;
+  const top = el.scrollTop, h = el.clientHeight;
+  const a = Math.max(0, Math.floor(top / ROW_H) - 5), b = Math.min(LIST.rows.length, Math.ceil((top + h) / ROW_H) + 5);
+  let html = '';
+  for (let i = a; i < b; i++) {
+    const r = LIST.rows[i], sel = i === LIST.sel ? ' sel' : '';
+    if (r.kind === 'dir') {
+      html += `<div class="item${sel}" data-i="${i}" style="top:${i * ROW_H}px;padding-left:${6 + r.depth * 14}px"><span class="tw">${r.open ? '▾' : '▸'}</span><span class="nm folder">${esc(r.label)}</span><span class="cnt">${fmtN(r.node.n)}</span></div>`;
+    } else if (LIST.mode === 'search') {
+      html += `<div class="item${sel}" data-i="${i}" style="top:${i * ROW_H}px;padding-left:6px" title="${esc(r.e.p)}"><span class="badge b-${r.e.t}">${r.e.t.toUpperCase()}</span><span class="nm">${esc(baseName(r.e.p))}</span><span class="dir">${esc(dirName(r.e.p))}</span></div>`;
+    } else {
+      html += `<div class="item${sel}" data-i="${i}" style="top:${i * ROW_H}px;padding-left:${6 + r.depth * 14 + 12}px" title="${esc(r.e.p)}"><span class="badge b-${r.e.t}">${r.e.t.toUpperCase()}</span><span class="nm">${esc(baseName(r.e.p))}</span></div>`;
+    }
+  }
+  // replace rows but keep spacer
+  sp.innerHTML = html;
+}
+$('#list').addEventListener('scroll', () => renderList());
+window.addEventListener('resize', () => renderList());
+$('#list').addEventListener('click', e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  activateRow(+it.dataset.i, true);
+});
+function activateRow(i, fromClick) {
+  const r = LIST.rows[i]; if (!r) return;
+  LIST.sel = i;
+  if (r.kind === 'dir') { if (fromClick) { if (r.open) LIST.open.delete(r.node.path); else LIST.open.add(r.node.path); refreshTree(); return; } }
+  else scheduleLoad(r.e.p, fromClick ? 0 : 180);
+  renderList(); ensureVisible(i);
+}
+function ensureVisible(i) {
+  const el = $('#list'), y = i * ROW_H;
+  if (y < el.scrollTop) el.scrollTop = y;
+  else if (y + ROW_H > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW_H - el.clientHeight;
+  renderList();
+}
+function revealPath(p) {
+  if (LIST.mode !== 'tree') return;
+  const parts = p.split('/'); let acc = '';
+  for (let i = 0; i < parts.length - 1; i++) { acc = acc ? acc + '/' + parts[i] : parts[i]; LIST.open.add(acc); }
+  LIST.rows = flattenTree();
+  const i = LIST.rows.findIndex(r => r.kind === 'file' && r.e.p === p);
+  if (i >= 0) { LIST.sel = i; ensureVisible(i); const el = $('#list'); el.scrollTop = Math.max(0, i * ROW_H - el.clientHeight / 2); renderList(); scheduleLoad(p, 0); }
+}
+$('#list').addEventListener('keydown', e => {
+  const n = LIST.rows.length; if (!n) return;
+  let i = LIST.sel;
+  const page = Math.floor($('#list').clientHeight / ROW_H) - 1;
+  if (e.key === 'ArrowDown') i = Math.min(n - 1, i + 1);
+  else if (e.key === 'ArrowUp') i = Math.max(0, i - 1);
+  else if (e.key === 'PageDown') i = Math.min(n - 1, i + page);
+  else if (e.key === 'PageUp') i = Math.max(0, i - page);
+  else if (e.key === 'Home') i = 0;
+  else if (e.key === 'End') i = n - 1;
+  else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+    const r = LIST.rows[i];
+    if (r && r.kind === 'dir' && !r.open) { LIST.open.add(r.node.path); refreshTree(); }
+    else if (r && r.kind === 'file' && e.key === 'Enter') scheduleLoad(r.e.p, 0);
+    e.preventDefault(); return;
+  } else if (e.key === 'ArrowLeft') {
+    const r = LIST.rows[i];
+    if (r && r.kind === 'dir' && r.open) { LIST.open.delete(r.node.path); refreshTree(); }
+    else if (r) { for (let j = i - 1; j >= 0; j--) if (LIST.rows[j].kind === 'dir' && LIST.rows[j].depth < r.depth) { LIST.sel = j; ensureVisible(j); break; } }
+    e.preventDefault(); return;
+  } else return;
+  e.preventDefault();
+  if (i < 0) i = 0;
+  activateRow(i, false);
+});
+let qTimer = 0;
+$('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { LIST.query = e.target.value; rebuildList(false); }, 150); });
+$('#q').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'Enter') { e.preventDefault(); $('#list').focus(); if (LIST.sel < 0 && LIST.rows.length) activateRow(0, false); }
+});
+
+/* ============================================================
+   Three.js scene
+   ============================================================ */
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.debug.checkShaderErrors = false; // avoids a synchronous wait on every shader compile
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;
+view.prepend(renderer.domElement);
+renderer.domElement.tabIndex = 0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#15181c');
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100000);
+camera.position.set(200, 160, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const hemi = new THREE.HemisphereLight(0xdfe6ff, 0x3a3228, 1.0);
+const key = new THREE.DirectionalLight(0xfff2e0, 2.0); key.position.set(1, 1.6, 1.2);
+const rim = new THREE.DirectionalLight(0x9fb8ff, 0.8); rim.position.set(-1.2, 0.8, -1.4);
+scene.add(hemi, key, rim);
+const GL = renderer.getContext();
+const CAPS = {
+  s3tc: !!renderer.extensions.get('WEBGL_compressed_texture_s3tc'),
+  s3tcSrgb: !!renderer.extensions.get('WEBGL_compressed_texture_s3tc_srgb'),
+  bptc: !!renderer.extensions.get('EXT_texture_compression_bptc'),
+  rgtc: !!renderer.extensions.get('EXT_texture_compression_rgtc'),
+  aniso: renderer.capabilities.getMaxAnisotropy(),
+};
+let grid = null;
+const OPT = { tex: true, nrm: true, wire: false, skel: false, hidden: false, side: true, grid: true, rot: false, light: 'studio' };
+function applyLighting() {
+  const L = OPT.light;
+  scene.environment = L === 'flat' ? null : envTex;
+  scene.environmentIntensity = L === 'studio' ? 0.6 : L === 'soft' ? 1.0 : 0.15;
+  hemi.intensity = L === 'studio' ? 0.9 : L === 'soft' ? 1.4 : L === 'dramatic' ? 0.15 : 0;
+  key.intensity = L === 'studio' ? 2.2 : L === 'soft' ? 0.8 : L === 'dramatic' ? 4.0 : 0;
+  rim.intensity = L === 'studio' ? 0.9 : L === 'soft' ? 0.4 : L === 'dramatic' ? 2.0 : 0;
+  if (MODEL) MODEL.materials.forEach(m => applyMatOptions(m));
+}
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view); resize();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(0.1, clock.getDelta());
+  if (MODEL && MODEL.mixer && ANIM.playing) { MODEL.mixer.update(dt * ANIM.speed); syncTimeUI(); }
+  controls.autoRotate = OPT.rot; controls.autoRotateSpeed = 1.5;
+  controls.update();
+  if (MODEL && MODEL.skelHelper) MODEL.skelHelper.visible = OPT.skel;
+  renderer.render(scene, camera);
+});
+
+// Native coordinates: −Z up, −Y forward, left-handed. Map to three.js: x→x, −z→y, −y→z (a mirror; three.js flips winding for us).
+const NATIVE_TO_THREE = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+
+/* ============================================================
+   Textures & materials
+   ============================================================ */
+function ddsToTexture(d, srgb, warn) {
+  const f = d.format, base = /^BC6/.test(f) ? f : f.replace(/s$/, '');
+  if (!d.mips.length) { warn('empty texture'); return null; }
+  const isSrgb = srgb || /^(BC[1237]|RGBA8|BGRA8)s$/.test(f);
+  let tex;
+  if (base === 'RGBA8' || base === 'BGRA8' || base === 'R8') {
+    const mips = d.mips.map(m => {
+      let data = m.data;
+      if (base !== 'RGBA8') {
+        const o = new Uint8Array(m.width * m.height * 4);
+        if (base === 'R8') for (let i = 0; i < m.width * m.height; i++) { o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = data[i]; o[i * 4 + 3] = 255; }
+        else for (let i = 0; i < o.length; i += 4) { o[i] = data[i + 2]; o[i + 1] = data[i + 1]; o[i + 2] = data[i]; o[i + 3] = data[i + 3]; }
+        data = o;
+      } else data = new Uint8Array(data);
+      return { data, width: m.width, height: m.height };
+    });
+    tex = new THREE.DataTexture(mips[0].data, d.width, d.height, THREE.RGBAFormat);
+    if (mips.length > 1) tex.mipmaps = mips;
+    tex.generateMipmaps = false;
+  } else {
+    const fmts = { BC1: [THREE.RGBA_S3TC_DXT1_Format, 's3tc'], BC2: [THREE.RGBA_S3TC_DXT3_Format, 's3tc'], BC3: [THREE.RGBA_S3TC_DXT5_Format, 's3tc'], BC4: [THREE.RED_RGTC1_Format, 'rgtc'], BC5: [THREE.RED_GREEN_RGTC2_Format, 'rgtc'], BC7: [THREE.RGBA_BPTC_Format, 'bptc'], BC6Hu: [THREE.RGB_BPTC_UNSIGNED_Format, 'bptc'], BC6Hs: [THREE.RGB_BPTC_SIGNED_Format, 'bptc'] };
+    const e = fmts[base];
+    if (!e) { warn('unsupported texture format ' + f); return null; }
+    if (!CAPS[e[1]]) { warn(`your GPU/browser lacks ${e[1].toUpperCase()} support (needed for ${base} textures)`); return null; }
+    if ((d.width & 3) || (d.height & 3)) { warn(`texture size ${d.width}×${d.height} is not a multiple of 4`); return null; }
+    // keep only mips whose size is valid for block formats
+    const mips = d.mips.map(m => ({ data: new Uint8Array(m.data), width: m.width, height: m.height }));
+    tex = new THREE.CompressedTexture(mips, d.width, d.height, e[0]);
+  }
+  const canSrgb = isSrgb && (base === 'BC7' ? true : /^BC[123]$/.test(base) ? CAPS.s3tcSrgb : /RGBA8|BGRA8|R8/.test(base));
+  tex.colorSpace = canSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = (tex.mipmaps && tex.mipmaps.length > 1) ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+  tex.anisotropy = Math.min(8, CAPS.aniso);
+  tex.flipY = false;
+  tex.needsUpdate = true;
+  tex.userData.info = `${d.width}×${d.height} ${f}`;
+  return tex;
+}
+function loadTexture(ctx, path, srgb) {
+  const k = norm(path) + (srgb ? '|s' : '|l');
+  let pr = ctx.textures.get(k);
+  if (!pr) {
+    pr = (async () => {
+      let p = path;
+      for (let hop = 0; hop < 3; hop++) {
+        const bytes = await tryRead(p);
+        if (!bytes) { ctx.warn('texture not found: ' + p); return null; }
+        let d; try { d = parseDds(bytes); } catch (e) { ctx.warn(`${baseName(p)}: ${e.message}`); return null; }
+        if (d.redirect) { p = d.redirect; continue; }
+        const t = ddsToTexture(d, srgb, m => ctx.warn(`${baseName(p)}: ${m}`));
+        if (t) { t.name = p; ctx.disposables.push(t); }
+        return t;
+      }
+      return null;
+    })();
+    ctx.textures.set(k, pr);
+  }
+  return pr;
+}
+function patchNormalMap(m) {
+  // PoE normal maps are often packed as RG = normal, B/A = gloss/AO, so rebuild Z from XY.
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>',
+      THREE.ShaderChunk.normal_fragment_maps.replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;',
+        'vec3 mapN = vec3( texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0, 0.0 ); mapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );'));
+  };
+  m.customProgramCacheKey = () => 'poe-rg-normal';
+}
+const GREY = new THREE.Color(0x9a9a9a);
+function makeStdMaterial(name) {
+  const m = new THREE.MeshStandardMaterial({ color: GREY.clone(), roughness: 0.75, metalness: 0.0, side: THREE.DoubleSide });
+  m.name = name || 'default';
+  m.userData.o = { map: null, normalMap: null, emissiveMap: null, alphaMode: 'opaque' };
+  return m;
+}
+function applyMatOptions(m) {
+  const o = m.userData.o; if (!o) return;
+  m.map = OPT.tex ? o.map : null;
+  m.color.copy(m.map ? new THREE.Color(1, 1, 1) : (o.map ? new THREE.Color(0xb0b0b0) : GREY));
+  m.normalMap = OPT.tex && OPT.nrm && OPT.light !== 'flat' ? o.normalMap : null;
+  m.emissiveMap = OPT.tex ? o.emissiveMap : null;
+  m.emissive.set(m.emissiveMap ? 0xffffff : 0x000000);
+  if (OPT.light === 'flat') { m.emissive.set(0xffffff); m.emissiveMap = m.map; if (!m.map) m.emissive.copy(GREY); m.emissiveIntensity = 1; m.envMapIntensity = 0; }
+  else { m.emissiveIntensity = 1; m.envMapIntensity = 1; }
+  m.wireframe = OPT.wire;
+  m.side = OPT.side ? THREE.DoubleSide : THREE.FrontSide;
+  m.needsUpdate = true;
+}
+async function getMaterial(ctx, matPath) {
+  const key = matPath ? norm(matPath) : '';
+  let pr = ctx.mats.get(key);
+  if (pr) return pr;
+  pr = (async () => {
+    const m = makeStdMaterial(matPath ? baseName(matPath) : 'no material');
+    const info = { path: matPath || '', graphs: [], tex: {}, alphaMode: 'opaque', invisible: false, missing: false, material: m };
+    if (matPath) {
+      const bytes = await tryRead(matPath);
+      if (!bytes) { info.missing = true; ctx.warn('material not found: ' + matPath); }
+      else {
+        const mt = parseMat(bytes);
+        Object.assign(info, { graphs: mt.graphs, tex: mt.tex, alphaMode: mt.alphaMode, invisible: mt.invisible, albedo: mt.albedo, text: mt.text });
+        const [albedo, normal, glow] = await Promise.all([
+          mt.albedo ? loadTexture(ctx, mt.albedo, true) : null,
+          mt.normal ? loadTexture(ctx, mt.normal, false) : null,
+          mt.glow ? loadTexture(ctx, mt.glow, true) : null]);
+        const o = m.userData.o;
+        o.map = albedo; o.normalMap = normal; o.emissiveMap = glow; o.alphaMode = mt.alphaMode;
+        if (normal) patchNormalMap(m);
+        if (mt.alphaMode === 'mask') m.alphaTest = 0.35;
+        else if (mt.alphaMode === 'blend') { m.transparent = true; m.depthWrite = false; }
+        else if (mt.alphaMode === 'add') { m.transparent = true; m.depthWrite = false; m.blending = THREE.AdditiveBlending; }
+      }
+    }
+    applyMatOptions(m);
+    ctx.disposables.push(m);
+    ctx.matInfos.push(info);
+    return info;
+  })();
+  ctx.mats.set(key, pr);
+  return pr;
+}
+
+/* ============================================================
+   Geometry + skeleton building
+   ============================================================ */
+function sharedAttributes(m) {
+  const n = m.pos.length / 3, attrs = {};
+  attrs.position = new THREE.BufferAttribute(m.pos, 3);
+  let nl = 0; const k = Math.min(n, 300);
+  for (let i = 0; i < k; i++) nl += Math.hypot(m.nrm[i * 3], m.nrm[i * 3 + 1], m.nrm[i * 3 + 2]);
+  if (k && Math.abs(nl / k - 1) > 0.25) { // stored normals unusable: compute smooth normals
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', attrs.position); g.setIndex(new THREE.BufferAttribute(m.index, 1)); g.computeVertexNormals();
+    attrs.normal = g.getAttribute('normal');
+  } else attrs.normal = new THREE.BufferAttribute(m.nrm, 3);
+  attrs.uv = new THREE.BufferAttribute(m.uv || new Float32Array(n * 2), 2);
+  if (m.skin) { attrs.skinIndex = new THREE.Uint16BufferAttribute(m.skin.idx, 4); attrs.skinWeight = new THREE.BufferAttribute(m.skin.w, 4); }
+  return attrs;
+}
+function shapeGeometry(m, attrs, s, ctx) {
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of Object.entries(attrs)) g.setAttribute(k, a);
+  const start = Math.min(s.start, m.index.length), end = Math.min(m.index.length, s.start + s.count);
+  g.setIndex(new THREE.BufferAttribute(m.index.subarray(start, end - ((end - start) % 3)), 1));
+  g.computeBoundingBox(); g.computeBoundingSphere();
+  ctx.disposables.push(g);
+  return g;
+}
+const looseBone = n => '~' + n.toLowerCase().replace(/_?jntbnd/g, '').replace(/_/g, '');
+function buildSkeleton(ast, ctx, label) {
+  const prefix = 'sk' + (ctx.skelCount++) + '_';
+  const bones = ast.bones.map((b, i) => {
+    const bone = new THREE.Bone(); bone.name = prefix + i; bone.userData.boneName = b.name;
+    new THREE.Matrix4().fromArray(b.m).decompose(bone.position, bone.quaternion, bone.scale);
+    bone.userData.rest = [bone.position.clone(), bone.quaternion.clone(), bone.scale.clone()];
+    return bone;
+  });
+  const roots = [];
+  ast.bones.forEach((b, i) => { if (b.parent >= 0 && b.parent !== i) bones[b.parent].add(bones[i]); else roots.push(bones[i]); });
+  const byName = new Map(); ast.bones.forEach((b, i) => { if (!byName.has(b.name.toLowerCase())) byName.set(b.name.toLowerCase(), bones[i]); });
+  // loose aliases: "spine1" → spine_1_jntBnd
+  ast.bones.forEach((b, i) => { const k = looseBone(b.name); if (!byName.has(k)) byName.set(k, bones[i]); });
+  const sk = { ast, bones, roots, prefix, byName, skeleton: new THREE.Skeleton(bones), label, meshes: [] };
+  ctx.skeletons.push(sk);
+  return sk;
+}
+function addMeshParts(ctx, m, materials, container, skel, sourceLabel, opts = {}) {
+  const attrs = sharedAttributes(m);
+  let maxBone = -1;
+  if (m.skin) for (let i = 0; i < m.skin.idx.length; i++) if (m.skin.w[i] > 0 && m.skin.idx[i] > maxBone) maxBone = m.skin.idx[i];
+  const canSkin = !!(skel && m.skin && maxBone < skel.bones.length);
+  if (skel && m.skin && !canSkin) ctx.warn(`${sourceLabel}: skeleton has ${skel.bones.length} bones but the mesh uses bone #${maxBone}; showing it unrigged`);
+  const shapes = m.shapes.length ? m.shapes : [{ start: 0, count: m.index.length, name: 'mesh' }];
+  let tris = 0;
+  shapes.forEach((s, i) => {
+    if (!s.count) return;
+    const geo = shapeGeometry(m, attrs, s, ctx);
+    const mi = materials[i];
+    const mat = mi ? mi.material : (ctx.defaultMat || (ctx.defaultMat = makeStdMaterial('no material')));
+    const mesh = canSkin ? new THREE.SkinnedMesh(geo, mat) : new THREE.Mesh(geo, mat);
+    mesh.name = s.name || `part ${i}`;
+    mesh.frustumCulled = !canSkin;
+    container.add(mesh);
+    if (canSkin) skel.meshes.push(mesh);
+    const nm = (s.name || '').toLowerCase();
+    const hiddenByName = /collision|^shadow|_shadow|shadowshape|nophys_shadow/.test(nm) || (opts.hide && opts.hide.has(nm));
+    const part = { mesh, name: s.name || `part ${i}`, mat: mi, source: sourceLabel, helper: !!((mi && mi.invisible) || hiddenByName), tris: geo.index.count / 3, user: null };
+    ctx.parts.push(part);
+    tris += part.tris;
+  });
+  ctx.verts += m.pos.length / 3; ctx.tris += tris;
+}
+
+/* ============================================================
+   Model loaders per file type
+   ============================================================ */
+async function loadFmt(ctx, path, container) {
+  const bytes = await readGameFile(path);
+  const m = parseFmt(bytes);
+  const mats = await Promise.all(m.shapes.map(s => getMaterial(ctx, s.material || '')));
+  addMeshParts(ctx, m, mats, container, null, baseName(path));
+  ctx.lods = Math.max(ctx.lods, m.lods || 1);
+  ctx.formats.push(`.fmt v${m.version}`);
+}
+async function guessSkeleton(ctx, smdPath, bonesNeeded) {
+  // .ast files next to the mesh, then in parent folders; the first rig with enough bones wins
+  const cands = [];
+  let dir = dirName(norm(smdPath));
+  for (let up = 0; up < 3 && dir; up++) {
+    const l = (IDX.astByDir.get(dir) || []).slice().sort((a, b) => (/\/rig\.ast$/.test(b) ? 1 : 0) - (/\/rig\.ast$/.test(a) ? 1 : 0));
+    cands.push(...l);
+    dir = dirName(dir);
+  }
+  // worn items skin to the player's base rig
+  if (/^art\/models\/(items\/armours|charactersfour|characters)\//.test(norm(smdPath))) cands.push('art/models/charactersfour/onerig.ast');
+  for (const p of cands.slice(0, 12)) {
+    const bytes = await tryRead(p); if (!bytes) continue;
+    try { const ast = parseAst(bytes); if (ast.bones.length >= bonesNeeded) { ast.path = p; return ast; } } catch (e) { }
+  }
+  return null;
+}
+async function loadSkeleton(ctx, astPath, label) {
+  const bytes = await tryRead(astPath);
+  if (!bytes) { ctx.warn('skeleton not found: ' + astPath); return null; }
+  try { const ast = parseAst(bytes); ast.path = astPath; return buildSkeleton(ast, ctx, label || astPath); }
+  catch (e) { ctx.warn(`skeleton ${baseName(astPath)}: ${e.message}`); return null; }
+}
+async function loadSm(ctx, smPath, container, opts = {}) {
+  const smBytes = await readGameFile(smPath);
+  const sm = parseSm(smBytes);
+  ctx.sources.push([smPath, sm.text]);
+  if (!sm.smd) throw new Error('.sm has no SkinnedMeshData');
+  let smdPath = sm.smd;
+  if (!exists(smdPath)) { // localized meshes: <stem>.<locale>.smd
+    const loc = smPath.match(/\.([a-z]+)\.sm$/i);
+    const alt = loc ? smdPath.replace(/\.smd$/i, '.' + loc[1] + '.smd') : null;
+    if (alt && exists(alt)) smdPath = alt; else throw new Error('mesh not found: ' + smdPath);
+  }
+  const m = parseSmd(await readGameFile(smdPath));
+  ctx.formats.push(`.smd v${m.version}`);
+  ctx.lods = Math.max(ctx.lods, m.lods || 1);
+  const list = []; for (const [p, n] of sm.materials) for (let i = 0; i < n; i++) list.push(p);
+  const ov = opts.overrides || new Map();
+  const mats = await Promise.all(m.shapes.map((s, i) => getMaterial(ctx, ov.get((s.name || '').toLowerCase()) || list[i] || list[list.length - 1] || '')));
+  let skel = opts.skeleton || null;
+  if (!skel && m.skin && opts.allowGuess !== false) {
+    let maxBone = 0; for (let i = 0; i < m.skin.idx.length; i++) if (m.skin.w[i] > 0 && m.skin.idx[i] > maxBone) maxBone = m.skin.idx[i];
+    const ast = await guessSkeleton(ctx, smdPath, maxBone + 1);
+    if (ast) { skel = buildSkeleton(ast, ctx, ast.path + ' (guessed)'); container.add(...skel.roots); skel.container = container; }
+  }
+  addMeshParts(ctx, m, mats, skel && skel.container ? skel.container : container, skel, baseName(smPath), opts);
+  return skel;
+}
+async function loadTgt(ctx, path, container) {
+  const t = parseTgt(await readGameFile(path));
+  ctx.sources.push([path, t.text]);
+  if (!t.root) throw new Error('tile has no TileMeshRoot');
+  const [cols, rows] = t.size;
+  for (let col = 1; col <= cols; col++) for (let row = 1; row <= rows; row++) {
+    let p = `${t.root}_c${col}r${row}.tgm`;
+    if (cols * rows === 1 && !exists(p)) p = `${t.root}.tgm`; // single-cell tiles drop the _c1r1 suffix
+    const bytes = await tryRead(p);
+    if (!bytes) { ctx.warn('missing sub-tile ' + p); continue; }
+    let g; try { g = parseTgm(bytes); } catch (e) { ctx.warn(`${baseName(p)}: ${e.message}`); continue; }
+    ctx.formats.push(`.tgm v${g.version}`);
+    const line = (rows - row) * cols + (col - 1);
+    const slots = []; for (const [mi, n] of (t.runs[line] || [])) for (let i = 0; i < n; i++) slots.push(mi);
+    const mats = await Promise.all(g.main.shapes.map((s, i) => getMaterial(ctx, t.materials[slots[i] ?? g.main.slots?.[i]] || '')));
+    g.main.shapes.forEach((s, i) => s.name = `c${col}r${row} · ${baseName(t.materials[slots[i]] || 'surface')}`);
+    addMeshParts(ctx, g.main, mats, container, null, baseName(p));
+    if (g.ground && g.ground.index.length) {
+      g.ground.shapes.forEach(s => s.name = `c${col}r${row} · ground`);
+      if (!ctx.groundMat) { ctx.groundMat = { material: makeStdMaterial('ground'), path: '', graphs: [], tex: {} }; ctx.groundMat.material.color.set(0x6d6458); ctx.groundMat.material.userData.o = null; ctx.disposables.push(ctx.groundMat.material); }
+      addMeshParts(ctx, g.ground, g.ground.shapes.map(() => ctx.groundMat), container, null, baseName(p));
+    }
+  }
+}
+
+async function resolveAo(ctx, path, depth = 0) {
+  if (depth > 12) return null;
+  const p = /\.ao$/i.test(path) ? path : path + '.ao';
+  const ck = norm(p);
+  if (!ctx.aoCache) ctx.aoCache = new Map();
+  if (!ctx.aoCache.has(ck)) ctx.aoCache.set(ck, resolveAoUncached(ctx, p, depth).catch(e => { if (depth === 0) throw e; return null; }));
+  const r = await ctx.aoCache.get(ck);
+  if (!r && depth === 0) throw new Error('not found: ' + p);
+  // hand out a copy: callers may adjust sockets/skeleton
+  return r && { ...r, skins: [...r.skins], fixed: [...r.fixed], attached: r.attached.map(a => ({ ...a })), hide: new Set(r.hide), overrides: new Map(r.overrides), sockets: new Map(r.sockets), chain: [...r.chain], texts: [...r.texts] };
+}
+async function resolveAoUncached(ctx, p, depth) {
+  const bytes = await tryRead(p);
+  if (!bytes) { if (depth === 0) throw new Error('not found: ' + p); return null; }
+  const txt = decodeText(bytes), pa = parseAoText(txt);
+  let r = { skins: [], fixed: [], skeleton: null, attached: [], hide: new Set(), overrides: new Map(), sockets: new Map(), chain: [], texts: [] };
+  for (const ex of pa.extends) {
+    const pr = await resolveAo(ctx, ex, depth + 1);
+    if (pr) { r.skins.push(...pr.skins); r.fixed.push(...pr.fixed); r.skeleton = pr.skeleton || r.skeleton; r.attachBone = pr.attachBone || r.attachBone; r.defaultAnim = pr.defaultAnim || r.defaultAnim; r.attached.push(...pr.attached); pr.hide.forEach(h => r.hide.add(h)); pr.overrides.forEach((v, k) => r.overrides.set(k, v)); pr.sockets.forEach((v, k) => r.sockets.set(k, v)); r.chain.push(...pr.chain); r.texts.push(...pr.texts); }
+  }
+  r.chain.push(p); r.texts.push([p, txt]);
+  let socket = null;
+  for (const e of pa.entries) {
+    const k = e.key, v = e.value, b = e.block;
+    if (k === 'attach_bone_override') r.attachBone = v; // where this object pins itself on its parent
+    else if (k === 'default_animation') r.defaultAnim = v;
+    else if (b === 'SkinMesh') {
+      if (k === 'skin') r.skins.push(v);
+      else if (k === 'remove_skin') r.skins = r.skins.filter(s => norm(s) !== norm(v));
+      else if (k === 'hide_segments') v.split(',').forEach(s => s.trim() && r.hide.add(s.trim().toLowerCase()));
+      else if (/\.mat(:\d+)?$/i.test(v)) r.overrides.set(k.toLowerCase(), v.replace(/:\d+$/, ''));
+    } else if (b === 'ClientAnimationController') {
+      if (k === 'skeleton') r.skeleton = v;
+      else if (k === 'socket') { socket = { name: v, parent: null, t: [0, 0, 0] }; r.sockets.set(v.toLowerCase(), socket); }
+      else if (k === 'parent' && socket) socket.parent = v;
+      else if (k === 'translation' && socket) socket.t = v.split(/\s+/).map(Number);
+    } else if (b === 'FixedMesh' && k === 'fixed_mesh') r.fixed.push(v);
+    else if (b === 'AttachedAnimatedObject') {
+      if (k === 'attached_object') { const parts = v.trim().split(/\s+/); if (parts[1]) r.attached.push({ bone: parts[0], ao: parts[1], t: null }); }
+      else if (k === 'attached_object_translation' && r.attached.length) r.attached[r.attached.length - 1].t = v.split(/\s+/).map(Number);
+      else if (k === 'clear_inherited_attached_objects') r.attached = [];
+    }
+  }
+  return r;
+}
+async function loadAo(ctx, path, container, parentSkel, depth = 0) {
+  const r = await resolveAo(ctx, path);
+  if (depth === 0) ctx.sources.push(...r.texts.slice().reverse());
+  let skel = null, label = r.skeleton;
+  // Worn items and outfit pieces don't name a rig: they deform with the player's base rig.
+  if (!r.skeleton && depth === 0 && /^metadata\/(items\/armours|characters)\//.test(norm(path)) && (r.skins.length || r.attached.length)) {
+    const wearer = await resolveAo(ctx, 'Metadata/Characters/Character').catch(() => null);
+    if (wearer && wearer.skeleton) {
+      r.skeleton = wearer.skeleton; label = wearer.skeleton + ' (player base rig)';
+      wearer.sockets.forEach((v, k) => { if (!r.sockets.has(k)) r.sockets.set(k, v); });
+    }
+  }
+  if (r.skeleton) { skel = await loadSkeleton(ctx, r.skeleton, label); if (skel) { container.add(...skel.roots); skel.container = container; skel.sockets = r.sockets; skel.defaultAnim = r.defaultAnim; } }
+  const meshSkel = skel || parentSkel;
+  for (const sm of r.skins) {
+    if (!exists(sm)) { ctx.warn('skin not found: ' + sm); continue; }
+    try {
+      // skins without their own skeleton deform with the parent's rig, so they live in its space
+      const target = skel ? container : (parentSkel ? parentSkel.container : container);
+      await loadSm(ctx, sm, target, { skeleton: meshSkel, overrides: r.overrides, hide: r.hide, allowGuess: !meshSkel });
+    } catch (e) { ctx.warn(`${baseName(sm)}: ${e.message}`); }
+  }
+  for (const f of r.fixed) {
+    if (!exists(f)) { ctx.warn('mesh not found: ' + f); continue; }
+    try { await loadFmt(ctx, f, container); } catch (e) { ctx.warn(`${baseName(f)}: ${e.message}`); }
+  }
+  if (depth < 4) for (const a of r.attached.slice(0, 48)) {
+    const child = new THREE.Group(); child.name = 'attach:' + baseName(a.ao);
+    let target = container;
+    // the attached object may declare its own pin bone (e.g. necklaces: attach_bone_override = "chest_jntBnd")
+    const childAo = await resolveAo(ctx, a.ao, 1).catch(() => null);
+    const pin = (childAo && childAo.attachBone) || a.bone;
+    if (pin !== '<root>') {
+      const bn = pin.toLowerCase();
+      const ownerSkel = skel || parentSkel;
+      let bone = ownerSkel && (ownerSkel.byName.get(bn) || ownerSkel.byName.get(bn + '_jntbnd') || ownerSkel.byName.get(looseBone(bn)));
+      if (!bone && ownerSkel) {
+        const sock = r.sockets.get(bn) || (ownerSkel.sockets && ownerSkel.sockets.get(bn));
+        if (sock && sock.parent && ownerSkel.byName.get(sock.parent.toLowerCase())) { bone = new THREE.Object3D(); bone.position.fromArray(sock.t); ownerSkel.byName.get(sock.parent.toLowerCase()).add(bone); }
+      }
+      if (bone) target = bone; else ctx.warn(`attachment point "${pin}" not found for ${baseName(a.ao)}`);
+    }
+    if (a.t && a.t.length === 3 && a.t.every(Number.isFinite)) child.position.fromArray(a.t);
+    target.add(child);
+    ctx.attachments.push(a.ao);
+    try { await loadAo(ctx, a.ao, child, skel || parentSkel, depth + 1); } catch (e) { ctx.warn(`${baseName(a.ao)}: ${e.message}`); }
+  }
+  return skel;
+}
+
+/* ============================================================
+   Loading / unloading the current model
+   ============================================================ */
+let MODEL = null, loadSeq = 0, loadTimer = 0;
+const ANIM = { playing: true, speed: 1, action: null, clipCache: new Map() };
+function scheduleLoad(path, delay) { clearTimeout(loadTimer); loadTimer = setTimeout(() => loadModel(path), delay); }
+function disposeModel(m) {
+  if (!m) return;
+  if (m.mixer) m.mixer.stopAllAction();
+  scene.remove(m.root);
+  if (m.skelHelper) { scene.remove(m.skelHelper); m.skelHelper.dispose && m.skelHelper.dispose(); }
+  for (const d of m.disposables) try { d.dispose(); } catch (e) { }
+}
+async function loadModel(path) {
+  if (!IDX.slots) return;
+  if (MODEL && MODEL.path === path) return;
+  const seq = ++loadSeq;
+  busy('Loading ' + baseName(path) + '…');
+  const ctx = { path, type: path.slice(path.lastIndexOf('.') + 1), textures: new Map(), mats: new Map(), matInfos: [], parts: [], skeletons: [], disposables: [], warnings: [], sources: [], attachments: [], formats: [], skelCount: 0, verts: 0, tris: 0, lods: 0, warn: m => { if (!ctx.warnings.includes(m)) ctx.warnings.push(m); } };
+  const root = new THREE.Group(); root.matrixAutoUpdate = false; root.matrix.copy(NATIVE_TO_THREE);
+  const t0 = performance.now();
+  try {
+    if (ctx.type === 'fmt') await loadFmt(ctx, path, root);
+    else if (ctx.type === 'sm') await loadSm(ctx, path, root);
+    else if (ctx.type === 'tgt') await loadTgt(ctx, path, root);
+    else if (ctx.type === 'ao') await loadAo(ctx, path, root, null);
+    else throw new Error('unsupported file type');
+  } catch (e) {
+    console.error(e);
+    if (seq !== loadSeq) return;
+    for (const d of ctx.disposables) try { d.dispose(); } catch (_) { }
+    busy(null);
+    showError(path, e.message, ctx);
+    return;
+  }
+  if (seq !== loadSeq) { for (const d of ctx.disposables) try { d.dispose(); } catch (e) { } return; }
+  // bind skinned meshes in bind pose
+  root.updateMatrixWorld(true);
+  for (const sk of ctx.skeletons) if (sk.meshes.length) { sk.skeleton.calculateInverses(); for (const mesh of sk.meshes) mesh.bind(sk.skeleton, mesh.matrixWorld); }
+  // compile shaders off the main thread (parallel compile) before the model is shown
+  try { await renderer.compileAsync(root, camera, scene); } catch (e) { }
+  if (seq !== loadSeq) { for (const d of ctx.disposables) try { d.dispose(); } catch (e) { } return; }
+  disposeModel(MODEL);
+  ANIM.clipCache.clear(); ANIM.action = null;
+  const model = { path, root, ctx, materials: [...new Set(ctx.matInfos.map(i => i.material))], disposables: ctx.disposables, mixer: null, skelHelper: null, loadMs: performance.now() - t0 };
+  if (ctx.defaultMat) model.materials.push(ctx.defaultMat);
+  if (ctx.groundMat) model.materials.push(ctx.groundMat.material);
+  MODEL = model;
+  scene.add(root);
+  for (const p of ctx.parts) p.mesh.visible = !p.helper || OPT.hidden;
+  const bonesUsed = ctx.skeletons.some(s => s.bones.length);
+  if (bonesUsed) {
+    model.skelHelper = new THREE.SkeletonHelper(root); model.skelHelper.visible = OPT.skel;
+    model.skelHelper.material.depthTest = false; model.skelHelper.material.transparent = true; model.skelHelper.renderOrder = 10;
+    scene.add(model.skelHelper);
+    model.mixer = new THREE.AnimationMixer(root);
+  }
+  frameModel(true);
+  busy(null);
+  try { localStorage.setItem('poe2.last', path); } catch (e) { }
+  renderInfo();
+  setupAnimations();
+}
+function showError(path, msg, ctx) {
+  disposeModel(MODEL); MODEL = null; ANIM.action = null;
+  $('#animbar').style.display = 'none';
+  const warns = ctx && ctx.warnings.length ? `<section><h3>Warnings</h3>${ctx.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</section>` : '';
+  const src = ctx && ctx.sources.length ? sourcesHtml(ctx.sources) : '';
+  $('#info').innerHTML = `<section><div class="title">${esc(baseName(path))}</div><div class="path" title="Click to copy">${esc(path)}</div></section><section><div class="warn" style="color:var(--err)">Could not display this model: ${esc(msg)}</div></section>${warns}${src}`;
+  bindInfoCopy();
+}
+
+function frameModel(resetDir) {
+  if (!MODEL) return;
+  const box = new THREE.Box3();
+  MODEL.root.updateMatrixWorld(true);
+  MODEL.root.traverse(o => { if (o.isMesh && o.visible && o.geometry.boundingBox) { const b = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); box.union(b); } });
+  if (box.isEmpty()) MODEL.root.traverse(o => { if (o.isMesh && o.geometry.boundingBox) box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); });
+  if (box.isEmpty()) box.set(new THREE.Vector3(-50, 0, -50), new THREE.Vector3(50, 100, 50));
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const r = Math.max(1e-3, size.length() / 2);
+  const dir = resetDir ? new THREE.Vector3(0.55, 0.35, 1).normalize() : camera.position.clone().sub(controls.target).normalize();
+  const dist = r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
+  controls.target.copy(c);
+  camera.position.copy(c).addScaledVector(dir, dist);
+  camera.near = Math.max(0.01, dist / 500); camera.far = dist * 50; camera.updateProjectionMatrix();
+  controls.update();
+  if (grid) { scene.remove(grid); grid.geometry.dispose(); grid.material.dispose(); }
+  const gs = Math.pow(10, Math.ceil(Math.log10(Math.max(size.x, size.z, 1) * 2)));
+  grid = new THREE.GridHelper(gs, 20, 0x4a515a, 0x2a2f36);
+  grid.position.set(c.x, box.min.y, c.z);
+  grid.material.transparent = true; grid.material.opacity = 0.6;
+  grid.visible = OPT.grid;
+  scene.add(grid);
+}
+
+/* ============================================================
+   Animation
+   ============================================================ */
+function animSources() {
+  // every (skeleton, clip) pair of the loaded model
+  const out = [];
+  if (!MODEL) return out;
+  for (const sk of MODEL.ctx.skeletons) sk.ast.anims.forEach((a, i) => out.push({ sk, a, i, label: (MODEL.ctx.skeletons.length > 1 ? baseName(dirName(sk.ast.path)) + ' · ' : '') + a.name }));
+  return out;
+}
+function extraAnimSets(sk) {
+  // copies of the same rig in sub-folders carry extra clips (e.g. charactersfour/animations/<move>/onerig.ast)
+  const p = norm(sk.ast.path), d = dirName(p) + '/', f = baseName(p), out = [];
+  for (const [dir, list] of IDX.astByDir) {
+    if (!dir.startsWith(d)) continue;
+    for (const a of list) if (a !== p && baseName(a) === f) out.push(a);
+  }
+  return out.sort().slice(0, 500);
+}
+function setupAnimations() {
+  const bar = $('#animbar'), setSel = $('#aSet');
+  MODEL.animSets = [];
+  if (!MODEL.mixer) { bar.style.display = 'none'; return; }
+  const own = animSources();
+  if (own.length) MODEL.animSets.push({ label: 'Built-in clips', list: own });
+  const main = MODEL.ctx.skeletons.find(s => s.meshes.length) || MODEL.ctx.skeletons[0];
+  if (main) for (const p of extraAnimSets(main)) MODEL.animSets.push({ label: dirName(p).slice(dirName(norm(main.ast.path)).length + 1).replace(/^animations\//, ''), path: p, sk: main });
+  if (!MODEL.animSets.length) { bar.style.display = 'none'; return; }
+  setSel.innerHTML = MODEL.animSets.map((s, i) => `<option value="${i}">${esc(s.label)}</option>`).join('');
+  setSel.style.display = MODEL.animSets.length > 1 ? '' : 'none';
+  bar.style.display = 'flex';
+  selectAnimSet(0);
+}
+async function selectAnimSet(i) {
+  const set = MODEL.animSets[i], model = MODEL; if (!set) return;
+  if (!set.list) {
+    busy('Loading animations…');
+    try {
+      const bytes = await readGameFile(set.path), ast = parseAst(bytes); ast.path = set.path;
+      set.list = ast.anims.map((a, j) => ({ sk: set.sk, ast, a, i: j, label: a.name }));
+    } catch (e) { set.list = []; model.ctx.warn(`animations ${set.path}: ${e.message}`); }
+    busy(null);
+    if (model !== MODEL) return;
+  }
+  MODEL.animList = set.list; ANIM.clipCache.clear();
+  $('#aSet').value = String(i);
+  const sel = $('#aClip');
+  sel.innerHTML = `<option value="-1">Bind pose</option>` + set.list.map((s, k) => `<option value="${k}">${esc(s.label)}</option>`).join('');
+  // pick a moving idle/walk clip by default
+  const main = MODEL.ctx.skeletons[0];
+  let def = set.list.findIndex(s => /idle/i.test(s.a.name) && s.sk === main);
+  if (def < 0) def = set.list.findIndex(s => s.sk === main);
+  if (def < 0) def = set.list.length ? 0 : -1;
+  sel.value = String(def);
+  playClip(def);
+}
+function resetPose() {
+  for (const sk of MODEL.ctx.skeletons) for (const b of sk.bones) { const [p, q, s] = b.userData.rest; b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
+}
+function buildClip(src) {
+  const { sk, a } = src, srcAst = src.ast || sk.ast;
+  const tracks = astTracks(srcAst, a), kf = [], fps = a.fps || 30;
+  // clips from another file are retargeted by bone name
+  const map = srcAst === sk.ast ? null : srcAst.bones.map(b => { const bone = sk.byName.get(b.name.toLowerCase()); return bone ? sk.bones.indexOf(bone) : -1; });
+  for (const t of tracks) {
+    const bi = map ? (map[t.bone] ?? -1) : t.bone;
+    if (bi < 0 || bi >= sk.bones.length) continue;
+    const name = sk.prefix + bi;
+    const mk = (arr, w, n, Ctor, prop) => {
+      const cnt = arr.length / w; if (!cnt) return;
+      const times = new Float32Array(cnt), vals = new Float32Array(cnt * n);
+      for (let k = 0; k < cnt; k++) { times[k] = arr[k * w] / fps; for (let j = 0; j < n; j++) vals[k * n + j] = arr[k * w + 1 + j]; }
+      // keyframe times must be ascending
+      for (let k = 1; k < cnt; k++) if (times[k] < times[k - 1]) times[k] = times[k - 1];
+      kf.push(new Ctor(name + '.' + prop, times, vals));
+    };
+    mk(t.rot, 5, 4, THREE.QuaternionKeyframeTrack, 'quaternion');
+    mk(t.pos, 4, 3, THREE.VectorKeyframeTrack, 'position');
+    mk(t.scale, 4, 3, THREE.VectorKeyframeTrack, 'scale');
+  }
+  return new THREE.AnimationClip(a.name, -1, kf);
+}
+function playClip(i) {
+  if (!MODEL || !MODEL.mixer) return;
+  MODEL.mixer.stopAllAction(); resetPose(); ANIM.action = null;
+  const src = MODEL.animList[i];
+  if (!src) { syncTimeUI(true); return; }
+  let clip = ANIM.clipCache.get(i);
+  if (!clip) {
+    try { clip = buildClip(src); ANIM.clipCache.set(i, clip); }
+    catch (e) { MODEL.ctx.warn(`animation ${src.a.name}: ${e.message}`); renderInfo(); return; }
+  }
+  ANIM.action = MODEL.mixer.clipAction(clip);
+  ANIM.action.play();
+  playAttachmentClips(src.sk);
+  MODEL.mixer.update(0);
+  syncTimeUI(true);
+}
+// attached rigs (necklaces, skirts, capes…) run their own default clip alongside the selected one
+function playAttachmentClips(except) {
+  const sks = MODEL.ctx.skeletons;
+  for (const sk of sks) {
+    if (sk === except || sk === sks[0] || !sk.ast.anims.length) continue;
+    const anims = sk.ast.anims;
+    let j = sk.defaultAnim ? anims.findIndex(a => a.name.toLowerCase() === sk.defaultAnim.toLowerCase()) : -1;
+    if (j < 0) j = Math.max(0, anims.findIndex(a => /idle/i.test(a.name)));
+    const key = 'att:' + sk.prefix + j;
+    let clip = ANIM.clipCache.get(key);
+    if (!clip) { try { clip = buildClip({ sk, a: anims[j] }); ANIM.clipCache.set(key, clip); } catch (e) { continue; } }
+    MODEL.mixer.clipAction(clip).play();
+  }
+}
+// Throttled (~10 Hz) and change-only: writing form controls every frame makes Chrome re-sync page state.
+const UI_CACHE = { last: 0, range: null, text: null, play: null };
+function syncTimeUI(force) {
+  const now = performance.now();
+  if (!force && now - UI_CACHE.last < 100) return;
+  UI_CACHE.last = now;
+  const a = ANIM.action, d = a ? a.getClip().duration : 0;
+  const t = a ? (a.time % (d || 1)) : 0;
+  const range = String(d ? Math.round(t / d * 1000) : 0), text = `${t.toFixed(2)} / ${d.toFixed(2)}s`, play = ANIM.playing ? '❚❚' : '▶';
+  if (!ANIM.dragging && range !== UI_CACHE.range) { $('#aTime').value = range; UI_CACHE.range = range; }
+  if (text !== UI_CACHE.text) { $('#aT').textContent = text; UI_CACHE.text = text; }
+  if (play !== UI_CACHE.play) { $('#aPlay').textContent = play; UI_CACHE.play = play; }
+}
+$('#aClip').onchange = e => playClip(+e.target.value);
+$('#aSet').onchange = e => selectAnimSet(+e.target.value);
+$('#aPlay').onclick = () => { ANIM.playing = !ANIM.playing; syncTimeUI(true); };
+$('#aSpeed').onchange = e => ANIM.speed = +e.target.value;
+$('#aTime').addEventListener('input', e => {
+  const a = ANIM.action; if (!a) return;
+  ANIM.dragging = true;
+  a.time = +e.target.value / 1000 * a.getClip().duration; MODEL.mixer.update(0); syncTimeUI(true);
+});
+$('#aTime').addEventListener('change', () => ANIM.dragging = false);
+
+/* ============================================================
+   Info panel
+   ============================================================ */
+function sourcesHtml(sources) {
+  return `<section><h3>Source files</h3>${sources.slice(0, 12).map(([p, t]) => `<details><summary>${esc(baseName(p))}</summary><pre class="src">${esc(t.length > 60000 ? t.slice(0, 60000) + '\n…' : t)}</pre></details>`).join('')}</section>`;
+}
+function bindInfoCopy() {
+  document.querySelectorAll('#info .path').forEach(el => el.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(el.textContent); el.style.color = 'var(--ok)'; setTimeout(() => el.style.color = '', 600); });
+}
+function renderInfo() {
+  const m = MODEL; if (!m) return;
+  const c = m.ctx;
+  const bones = c.skeletons.reduce((a, s) => a + s.bones.length, 0);
+  const texCount = [...new Set(c.matInfos.flatMap(i => [i.material.userData.o?.map, i.material.userData.o?.normalMap].filter(Boolean)))].length;
+  const fmts = [...new Set(c.formats)].join(', ');
+  let h = `<section><div class="title">${esc(baseName(m.path))}</div><div class="path" title="Click to copy">${esc(m.path)}</div></section>`;
+  h += `<section><h3>Stats</h3><div class="kv">
+    <div>Type</div><div>${esc(TYPES[c.type] || c.type)}</div>
+    <div>Vertices</div><div>${fmtN(c.verts)}</div>
+    <div>Triangles</div><div>${fmtN(c.tris)}</div>
+    <div>Parts</div><div>${fmtN(c.parts.length)}${c.parts.some(p => p.helper) ? ` (${c.parts.filter(p => p.helper).length} hidden)` : ''}</div>
+    <div>Materials</div><div>${c.matInfos.length}</div>
+    <div>Textures</div><div>${texCount}</div>
+    ${bones ? `<div>Bones</div><div>${bones}</div><div>Animations</div><div>${m.animList ? m.animList.length : c.skeletons.reduce((a, s) => a + s.ast.anims.length, 0)}</div>` : ''}
+    ${c.attachments.length ? `<div>Attached</div><div>${c.attachments.length} object(s)</div>` : ''}
+    <div>Format</div><div>${esc(fmts || '-')}</div>
+    <div>Load time</div><div>${(m.loadMs / 1000).toFixed(2)} s</div>
+  </div></section>`;
+  if (c.skeletons.length) h += `<section><h3>Skeleton</h3>${c.skeletons.map(s => `<div class="path" title="Click to copy">${esc(s.ast.path)}</div><div class="empty">${s.bones.length} bones · ${s.ast.anims.length} clips${/guessed/.test(s.label) ? ' · guessed from folder' : ''}</div>`).join('')}</section>`;
+  if (c.warnings.length) h += `<section><h3>Notes</h3>${c.warnings.slice(0, 40).map(w => `<div class="warn">${esc(w)}</div>`).join('')}${c.warnings.length > 40 ? `<div class="warn">… ${c.warnings.length - 40} more</div>` : ''}</section>`;
+  if (!c.parts.length) h += `<section><div class="empty">This file contains no renderable geometry (it may be an effect, sound or logic object).</div></section>`;
+  if (c.parts.length) {
+    h += `<section><h3>Parts</h3><div class="smallbtns"><button data-a="all">Show all</button><button data-a="none">Hide all</button><button data-a="default">Default</button></div><div class="parts">`;
+    c.parts.forEach((p, i) => {
+      h += `<label class="part${p.helper ? ' hid' : ''}" title="${esc(p.name)}\n${esc(p.mat ? p.mat.path : '')}\n${fmtN(p.tris)} triangles · ${esc(p.source)}"><input type="checkbox" data-i="${i}" ${p.mesh.visible ? 'checked' : ''}><span class="pn">${esc(p.name)}</span><span class="pm">${esc(p.mat && p.mat.path ? baseName(p.mat.path) : '')}</span></label>`;
+    });
+    h += `</div></section>`;
+  }
+  if (c.matInfos.length) {
+    h += `<section><h3>Materials</h3>`;
+    for (const i of c.matInfos) {
+      const g = i.graphs.map(x => baseName(x).replace(/\.fxgraph$/i, '')).join(', ');
+      const o = i.material.userData.o || {};
+      h += `<div class="mat"><div class="mn">${esc(i.path || '(none)')}</div>${g ? `<div class="mg">${esc(g)}${i.alphaMode !== 'opaque' ? ' · ' + i.alphaMode : ''}${i.invisible ? ' · hidden' : ''}</div>` : ''}`;
+      for (const [k, v] of Object.entries(i.tex || {})) {
+        const used = (o.map && o.map.name === v) || (o.normalMap && o.normalMap.name === v) || (o.emissiveMap && o.emissiveMap.name === v);
+        const tx = [o.map, o.normalMap, o.emissiveMap].find(t => t && t.name === v);
+        h += `<div class="mt" title="${esc(v)}">${used ? '● ' : '○ '}${esc(k)}: ${esc(baseName(v))}${tx ? ' <span style="color:var(--dim)">(' + esc(tx.userData.info) + ')</span>' : ''}</div>`;
+      }
+      h += `</div>`;
+    }
+    h += `</section>`;
+  }
+  if (c.sources.length) h += sourcesHtml(c.sources);
+  $('#info').innerHTML = h;
+  bindInfoCopy();
+  $('#info').querySelectorAll('.part input').forEach(cb => cb.onchange = () => { const p = c.parts[+cb.dataset.i]; p.mesh.visible = cb.checked; p.user = cb.checked; });
+  $('#info').querySelectorAll('.smallbtns button').forEach(b => b.onclick = () => {
+    const a = b.dataset.a;
+    c.parts.forEach(p => { p.mesh.visible = a === 'all' ? true : a === 'none' ? false : (!p.helper || OPT.hidden); p.user = a === 'default' ? null : p.mesh.visible; });
+    renderInfo();
+  });
+}
+
+/* ============================================================
+   Toolbar & shortcuts
+   ============================================================ */
+function toggle(id, key, after) {
+  const b = $(id);
+  b.onclick = () => { OPT[key] = !OPT[key]; b.classList.toggle('on', OPT[key]); after && after(); };
+}
+const refreshMats = () => { if (MODEL) MODEL.materials.forEach(applyMatOptions); };
+toggle('#tTex', 'tex', refreshMats);
+toggle('#tNrm', 'nrm', refreshMats);
+toggle('#tWire', 'wire', refreshMats);
+toggle('#tSide', 'side', refreshMats);
+toggle('#tSkel', 'skel');
+toggle('#tGrid', 'grid', () => grid && (grid.visible = OPT.grid));
+toggle('#tRot', 'rot');
+toggle('#tHidden', 'hidden', () => { if (!MODEL) return; MODEL.ctx.parts.forEach(p => { if (p.helper && p.user == null) p.mesh.visible = OPT.hidden; }); renderInfo(); });
+$('#tFrame').onclick = () => frameModel(false);
+$('#tLight').onchange = e => { OPT.light = e.target.value; applyLighting(); };
+$('#tBg').onchange = e => scene.background.set(e.target.value);
+$('#tShot').onclick = screenshot;
+function screenshot() {
+  renderer.render(scene, camera);
+  renderer.domElement.toBlob(b => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b);
+    a.download = (MODEL ? baseName(MODEL.path).replace(/\.\w+$/, '') : 'poe2') + '.png'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+}
+window.addEventListener('keydown', e => {
+  if (e.target.matches('input[type=text], input[type=search], select') || e.ctrlKey || e.metaKey || e.altKey || $('#about').open) return;
+  const k = e.key.toLowerCase();
+  const click = id => { $(id).click(); e.preventDefault(); };
+  if (k === 'f') click('#tFrame'); else if (k === 't') click('#tTex'); else if (k === 'n') click('#tNrm');
+  else if (k === 'w') click('#tWire'); else if (k === 'k') click('#tSkel'); else if (k === 'g') click('#tGrid');
+  else if (k === 'r') click('#tRot'); else if (k === 'h') click('#tHidden'); else if (k === 'p') click('#tShot');
+  else if (k === ' ' && MODEL && MODEL.mixer && e.target.id !== 'list') { click('#aPlay'); }
+  else if (k === '/') { $('#q').focus(); e.preventDefault(); }
+});
+renderer.domElement.addEventListener('dblclick', e => {
+  if (!MODEL) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = ray.intersectObject(MODEL.root, true).find(h => h.object.visible);
+  if (hit) { const d = hit.point.clone().sub(controls.target); controls.target.add(d); camera.position.add(d); }
+});
+
+/* ============================================================
+   Startup
+   ============================================================ */
+applyLighting();
+$('#pick').onclick = pickFolder;
+$('#aboutBtn').onclick = () => $('#about').showModal();
+$('#dirInput').onchange = e => useFileList(e.target.files);
+$('#dirInput').addEventListener('cancel', () => { LD.cancelled = true; LD.armed = false; loaderHide(); setStatus(''); });
+if (!CAPS.bptc) setStatus('Warning: this browser/GPU has no BC7 texture support — many textures will be missing.', true);
+(async () => {
+  const params = new URLSearchParams(location.search);
+  if (params.get('src')) { S.kind = 'url'; S.base = params.get('src').replace(/\/?$/, '/'); start(); return; }
+})();
+window.__viewer = { loadModel, IDX, get MODEL() { return MODEL; }, playClip, OPT, applyLighting, frameModel, camera, controls };
+</script>
+</body>
+</html>

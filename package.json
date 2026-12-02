@@ -1,0 +1,22 @@
+{
+  "name": "poe2-model-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unofficial single-file web viewer for the 3D models in a local Path of Exile 2 install.",
+  "author": "Maksymilian Dendura",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://github.com/Noniv/PoE2ModelViewer",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Noniv/PoE2ModelViewer.git"
+  },
+  "type": "module",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "perf": "node tools/perf.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}
