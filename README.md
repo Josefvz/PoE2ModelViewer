@@ -49,7 +49,8 @@ The chips under the search box filter by file type: `.ao` complete objects, `.sm
 - Complete objects (`.ao`) with their attachments, such as clothes, hair, necklaces, skirts and weapons, pinned where the game files place them.
 - Skinned (`.smd`) and static (`.fmt`) meshes, and terrain tiles (`.tgt`/`.tgm`).
 - Materials with colour, normal and glow textures (BC1/BC3/BC7 and more, decoded on the GPU), and alpha-tested and additive parts.
-- Skeletons from `.ast` files, used to pin attachments to bones and viewable with the Skeleton toggle.
+- Every object loops its own default clip from the game files (as it rests in game: a flail's head on its chain, an armour piece settling into place). There are no animation controls.
+- Skeletons from `.ast` files, viewable with the Skeleton toggle; attachments are pinned to their bones.
 - Per-part visibility, material and texture details, the raw source text of `.ao`/`.sm` files, and screenshots.
 
 ## Requirements and limitations
@@ -57,7 +58,7 @@ The chips under the search box filter by file type: `.ao` complete objects, `.sm
 - **Chrome or Edge** on a desktop GPU with BC7 texture support (any recent Windows PC).
 - You select the folder again each visit: browsers don't let a page remember folders under `Program Files`.
 - Particle effects and shader effects (glow pulses, scrolling textures, dissolves) are not rendered. Materials are shown as a standard PBR approximation.
-- No animations: every model is shown in its rest (bind) pose, as stored in the files. A few attachments that the game moves into place with an animation (e.g. the Heartseeker armour's heart) therefore sit where they rest, not where they appear in game.
+- Animations can't be chosen or played: each object only shows its default clip. For player characters that clip is a T-pose.
 
 ## Development
 

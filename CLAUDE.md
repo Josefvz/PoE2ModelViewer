@@ -12,7 +12,7 @@ Notes for Claude Code sessions working on this repo.
 - **Opening the game: one "Choose game folder…" button.** The owner removed the editable path field, "Copy path", "Remember folder"/"Reopen", and drag-and-drop: a web page can't open a typed path, so an editable path only confuses users. Don't bring these back.
   - Under the button there is the default Steam path as **plain, read-only text** (`#pathHint`), as a reminder of where to look. It disappears once the folder has loaded.
   - The search box, type chips and count (`#searchBox`) stay **hidden until the index has loaded**, because there is nothing to search before that.
-- **Static models only, no animations.** The owner had animation playback removed (Dec 2026): models are shown in their bind pose. Don't re-add clip parsing, playback or an animation bar unless asked. Skeleton bones are still parsed, because attachments are pinned to bones and the Skeleton toggle shows them.
+- **Default pose, no animation controls.** Every skeleton loops its default clip (`default_animation` from the `.ao`, else an idle, else the first clip) via `playDefaultClips`. The owner asked for this (Dec 2026) because some objects only look right in their clip pose (flail heads at an angle, the Heartseeker heart in the ribcage). **Never re-add an animation bar, timeline slider, play button, clip picker or move sets**: the owner found the old slider annoying.
 - **Browser-neutral wording.** User-facing text says "your browser" or uses the detected `BROWSER` name, never a hard-coded "Chrome".
 - **Ko-fi** (https://ko-fi.com/noniv): a quiet, outlined coral button at the right end of the top toolbar. It shows "Support on Ko-fi" when the viewport is wide and "Ko-fi" when it is narrower (a container query on `#view`). The link also appears in the About dialog, the README and `.github/FUNDING.yml`. Keep it identifiable but not pushy: no banners, pop-ups or animation.
 - **Never fabricate data.** If positioning or material info is missing, find it in the game files or leave the result as-is and say so. The owner explicitly does not want made-up numbers.
@@ -56,11 +56,13 @@ Sections are separated by `/* ==== … ==== */` banner comments, in this order:
   - Sockets come from `ClientAnimationController` (`socket` / `parent` / `translation`).
   - Bone names are also matched loosely (`spine1` → `spine_1_jntBnd`).
 - **Worn items** (`metadata/items/armours/…`, `metadata/characters/…`) have no skeleton of their own. They use the player base rig from `Metadata/Characters/Character.ao` → `Art/Models/CharactersFour/OneRig.ast`, including that file's sockets.
-- **Animation data (not used any more; kept here in case it's ever wanted again)**:
+- **Animation data**:
   - v8+ `.ast` clip headers follow the lights, and the keyframe data is a nested bundle at the end of the file.
   - v6/v7 clips are inline: `[tracks][?][fps][flags][nameLen] name`, then the same per-bone track records as v8+. All 4,504 such files parse exactly to EOF.
-  - Player move sets are copies of `onerig.ast` under `art/models/charactersfour/animations/<move>/`.
-  - Some attachments only reach their in-game position through a clip. For example, the Heartseeker armour's heart is placed in the ribcage by `dex_battle`. In bind pose it sits above the shoulders.
+  - Player move sets are copies of `onerig.ast` under `art/models/charactersfour/animations/<move>/` (not used: no clip selection).
+  - Some objects only reach their in-game look through a clip, which is why the default clip plays: the Heartseeker armour's heart is placed in the ribcage by `dex_battle`, and flail heads hang at an angle.
+- **Materials**: blending comes only from `Force*` graphs (`ForceAlphaTest*` → mask, `ForceAdditive` → additive, `ForceAlphaBlend`/`ForceNoZWriteAlphaBlend`/`ForceAlpha` → blend). Glow layers such as `GlowAdd…` must not switch a material to additive: that washed whole weapons out to white. A texture in an explicitly *emissive* graph (e.g. `MaskedAddTexEmissive`) is used as glow; that's how Prismatic Eclipse's blade glows.
+- **Item drop vs held models**: an item's `ItemVisualIdentity.AOFile` is its drop model. Many flail drop models are one shared placeholder (`ArtificeOfKhatharDrop`), while the `…Held.ao` next to it has the real art. Daggers all share the placeholder `Dagger1.ao`, and several claws share `Claw1.ao`. Swords, daggers, flails, claws and axes are not obtainable yet (their unique-stash types are disabled, with 0 uniques).
 - **Characters**: `metadata/characters/<attr>/<attr>four.ao` and `…fourb.ao` are the current classes. `strdexint/strdexintfourloginscene.ao` is the Scion. The plain `<attr>.ao` files are old low-poly models.
 
 ## Performance gotchas (all measured)
