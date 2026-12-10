@@ -121,11 +121,6 @@ input[type=text]:focus, input[type=search]:focus, select:focus { border-color: v
 #busy { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); background: rgba(15,17,20,.88); border: 1px solid var(--line); border-radius: 6px; padding: 10px 16px; display: none; color: var(--text); }
 #busy::before { content: ""; display: inline-block; width: 12px; height: 12px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; margin-right: 8px; vertical-align: -2px; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-#animbar { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(22,25,29,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; display: none; gap: 8px; align-items: center; }
-#animbar select { max-width: 230px; }
-#animbar #aSet { max-width: 160px; }
-#animbar input[type=range] { flex: 1; accent-color: var(--accent); min-width: 60px; }
-#animbar .t { font: 11px var(--mono); color: var(--dim); min-width: 92px; text-align: right; }
 #hint { position: absolute; right: 10px; bottom: 10px; color: var(--dim); font-size: 11px; pointer-events: none; text-align: right; }
 #info section { padding: 10px 12px; border-bottom: 1px solid var(--line); }
 #info h3 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); }
@@ -195,6 +190,8 @@ pre.src { font: 11px/1.35 var(--mono); background: #0b0d10; border: 1px solid va
     <h2 id="aboutTitle">About &amp; credits</h2>
     <p><b>PoE2 Model Viewer</b> is an unofficial, fan-made tool for appreciating the art of Path of Exile 2. It is not affiliated with, endorsed by or supported by Grinding Gear Games. Path of Exile 2 and all game content belong to Grinding Gear Games.</p>
     <p>This page contains no game files. It reads the files of your own game installation locally in your browser and never changes them. Nothing you open is sent anywhere. Your browser does download the two libraries below from jsDelivr, a public CDN.</p>
+    <h3>Support</h3>
+    <p>If you enjoy this tool, you can support its development on <a href="https://ko-fi.com/noniv" target="_blank" rel="noopener">Ko-fi</a>. It's entirely optional: the viewer is and stays free and open source, and donations support work on the tool, not the game's content.</p>
     <h3>License</h3>
     <p>Copyright © 2026 Maksymilian Dendura. Released under the <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU Affero General Public License v3.0 only</a>, without any warranty. Source code: <a href="https://github.com/Noniv/PoE2ModelViewer" target="_blank" rel="noopener">github.com/Noniv/PoE2ModelViewer</a> (this HTML file is also its own complete source).</p>
     <h3>Credits</h3>
@@ -238,9 +235,9 @@ pre.src { font: 11px/1.35 var(--mono); background: #0b0d10; border: 1px solid va
     <div id="overlay"><div class="box" id="welcome">
       <h2>Welcome</h2>
       <p>1. Click <b>Choose game folder…</b> and select your Path of Exile 2 folder (or its <code>Bundles2</code> subfolder).</p>
-      <p class="dim">Chrome will ask to “Upload” the files — nothing is uploaded, this only lets the page read them on your PC.</p>
+      <p class="dim">Your browser may ask to “Upload” the files — nothing is uploaded, this only lets the page read them on your PC.</p>
       <p>2. Browse or search the list on the left. Use <b>↑ / ↓</b> to flip through models.</p>
-      <p class="dim">Everything runs locally in your browser — files are read straight from the game's bundles and never leave your PC. Requires a Chromium browser (Chrome / Edge) for folder access and BC7 texture support.</p>
+      <p class="dim">Everything runs locally in your browser — files are read straight from the game's bundles and never leave your PC. Works best in Chrome or Edge; needs a GPU with BC7 texture support (any recent PC).</p>
       <p class="dim">Unofficial fan tool — not affiliated with or endorsed by Grinding Gear Games.</p>
     </div></div>
     <div id="busy"></div>
@@ -248,20 +245,12 @@ pre.src { font: 11px/1.35 var(--mono); background: #0b0d10; border: 1px solid va
       <div class="card">
         <div class="head"><div class="ring"></div><div><h2>Opening game folder</h2><div class="sub" id="ldSub">This only happens once per visit.</div></div></div>
         <ol>
-          <li data-step="list"><span class="dot"></span><div>Chrome lists the game files<small>~60,000 files. Click <b>Upload</b> when asked — nothing leaves your PC. The page may freeze for a few seconds; that's normal.</small></div></li>
+          <li data-step="list"><span class="dot"></span><div><span class="bname">Your browser</span> lists the game files<small>~60,000 files. If asked to <b>Upload</b>, accept — nothing leaves your PC. The page may freeze for a few seconds; that's normal.</small></div></li>
           <li data-step="index"><span class="dot"></span><div>Reading the game index<small id="ldIndexMsg">Decompressing and listing models</small></div></li>
         </ol>
         <div class="bar"><div class="ind"></div><div class="fill" id="ldFill"></div></div>
         <div class="foot"><span id="ldMsg">Waiting for your selection…</span><span id="ldTime"></span></div>
       </div>
-    </div>
-    <div id="animbar">
-      <button id="aPlay" title="Play / pause (Space)">▶</button>
-      <select id="aSet" title="Animation set"></select>
-      <select id="aClip" title="Animation"></select>
-      <input type="range" id="aTime" min="0" max="1000" value="0">
-      <span class="t" id="aT">0.00 / 0.00</span>
-      <select id="aSpeed" title="Speed"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select>
     </div>
     <div id="hint">Left drag: rotate · Right drag: pan · Wheel: zoom · Double-click: focus point</div>
   </main>
@@ -559,7 +548,7 @@ function parseMat(u8) {
 }
 
 /* ============================================================
-   .ast — skeleton + animation clips
+   .ast — skeleton (bones only; attachments are pinned to bones)
    ============================================================ */
 function parseAst(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -576,65 +565,8 @@ function parseAst(u8) {
   const parent = new Array(count).fill(-1);
   raw.forEach((b, i) => { let c = b.child, g = 0; while (c >= 0 && c < count && g++ < 256) { parent[c] = i; c = raw[c].sib; } });
   const bones = raw.map((b, i) => ({ name: b.name, parent: parent[i], m: b.m }));
-  const lights = u8[7];
-  for (let i = 0; i < lights; i++) { const nl = u8[p]; p += 1 + 51 + (version >= 7 ? 4 : 0) + (version >= 9 ? 4 : 0) + nl; }
-  const animCount = u8[3] | u8[4] << 8, anims = [];
-  let blob = null;
-  if (version < 8) {
-    // older files keep each clip's track records inline: [tracks][?][fps][flags][nameLen] name, then the records
-    try {
-      for (let i = 0; i < animCount; i++) {
-        const nTracks = u8[p], fps = u8[p + 2], nl = u8[p + 4];
-        const name = TD8.decode(u8.subarray(p + 5, p + 5 + nl)); p += 5 + nl;
-        const start = p;
-        for (let t = 0; t < nTracks; t++) {
-          p += 5; let n = 0; const c = [];
-          for (let k = 0; k < 6; k++) { c.push(dv.getUint32(p, true)); p += 4; }
-          n = c[0] * 4 + c[1] * 5 + c[2] * 4 + c[3] * 4 + c[4] * 5 + c[5] * 4;
-          p += n * 4;
-          if (p > u8.length) throw new Error('truncated');
-        }
-        anims.push({ name, fps: fps || 30, nTracks, inline: u8.subarray(start, p) });
-      }
-    } catch (e) { anims.length = 0; }
-  } else {
-    try {
-      for (let i = 0; i < animCount; i++) {
-        const nTracks = u8[p], fps = u8[p + 2]; let q = p + 4; if (version >= 10) q++;
-        const nl = u8[q++]; let pl = 0; if (version >= 11) pl = u8[q++];
-        const off = dv.getUint32(q, true), size = dv.getUint32(q + 4, true); q += 8;
-        const name = TD8.decode(u8.subarray(q, q + nl)); q += nl; q += pl;
-        anims.push({ name, fps: fps || 30, nTracks, off, size }); p = q;
-      }
-      if (animCount && p < u8.length) blob = u8.slice(p);
-    } catch (e) { anims.length = 0; }
-  }
-  return { version, bones, anims, blob, decoded: null };
+  return { version, bones };
 }
-function astTracks(ast, a) {
-  let d;
-  if (a.inline) d = a.inline;
-  else {
-    if (!ast.blob) throw new Error('no animation data');
-    if (!ast.decoded) ast.decoded = decodeBundleSync(ast.blob);
-    d = ast.decoded.subarray(a.off, a.off + a.size);
-  }
-  const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-  let p = 0;
-  const u32 = () => { const v = dv.getUint32(p, true); p += 4; return v; };
-  const keys = (n, w) => { const o = new Float32Array(n * w); for (let i = 0; i < n * w; i++) { o[i] = dv.getFloat32(p, true); p += 4; } return o; };
-  const out = [];
-  for (let t = 0; t < a.nTracks; t++) {
-    p += 1;
-    const bone = u32(), ns = u32(), nr = u32(), np = u32(), n2 = u32(), n3 = u32(), n4 = u32();
-    if (ast.version >= 10) u32();
-    const scale = keys(ns, 4), rot = keys(nr, 5), pos = keys(np, 4);
-    keys(n2, 4); keys(n3, 5); keys(n4, 4);
-    out.push({ bone, scale, rot, pos });
-  }
-  return out;
-}
-
 /* ============================================================
    .dds
    ============================================================ */
@@ -689,16 +621,6 @@ async function readWhole(rel) {
   return new Uint8Array(await (await getFileObj(rel)).arrayBuffer());
 }
 
-function decodeBundleSync(buf) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const usize = dv.getUint32(0, true), bc = dv.getUint32(36, true), gran = dv.getUint32(40, true);
-  let p = 60 + bc * 4; const out = new Uint8Array(usize);
-  for (let i = 0, o = 0; i < bc; i++) {
-    const cs = dv.getUint32(60 + i * 4, true), raw = Math.min(gran, usize - o);
-    out.set(decompressUnsafe(buf.subarray(p, p + cs), raw), o); o += raw; p += cs;
-  }
-  return out;
-}
 async function decodeBundleAsync(buf, onProgress) {
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const usize = dv.getUint32(0, true), bc = dv.getUint32(36, true), gran = dv.getUint32(40, true);
@@ -866,7 +788,13 @@ function setProgress(f) {
 /* Folder-opening loader: steps pick → list → index */
 const LD = { step: null, t0: 0, timer: 0 };
 const LD_STEPS = ['list', 'index'];
+// The browser's own name for the loader text ("Chrome", "Edge", …), or a neutral fallback.
+const BROWSER = (() => {
+  const brands = (navigator.userAgentData && navigator.userAgentData.brands || []).map(b => b.brand).filter(b => !/chromium|not.?a.?brand/i.test(b));
+  return brands.length ? brands[0].replace(/^(Google|Microsoft)\s+/, '') : 'the browser';
+})();
 function loaderShow(step) {
+  document.querySelectorAll('#loader .bname').forEach(e => e.textContent = BROWSER === 'the browser' ? 'Your browser' : BROWSER);
   $('#loader').classList.add('show');
   if (!LD.t0) { LD.t0 = performance.now(); LD.timer = setInterval(() => { $('#ldTime').textContent = Math.round((performance.now() - LD.t0) / 1000) + ' s'; }, 250); $('#ldTime').textContent = ''; }
   loaderStep(step);
@@ -877,7 +805,7 @@ function loaderStep(step) {
   document.querySelectorAll('#loader li').forEach((li, i) => { li.classList.toggle('done', i < k); li.classList.toggle('active', i === k); });
   $('#loader').classList.toggle('determinate', step === 'index');
   if (step === 'index') { $('#ldFill').style.transform = 'scaleX(0)'; $('#ldIndexMsg').textContent = 'Decompressing and listing models'; }
-  $('#ldMsg').textContent = step === 'list' ? 'Waiting for Chrome — may take 10–30 s…' : 'Almost there…';
+  $('#ldMsg').textContent = step === 'list' ? `Waiting for ${BROWSER} — may take 10–30 s…` : 'Almost there…';
 }
 function loaderHide() { $('#loader').classList.remove('show'); clearInterval(LD.timer); LD.t0 = 0; LD.step = null; }
 function busy(msg) { const b = $('#busy'); if (msg) { b.textContent = msg; b.style.display = 'block'; } else b.style.display = 'none'; }
@@ -1140,10 +1068,7 @@ function resize() {
 }
 new ResizeObserver(resize).observe(view); resize();
 
-const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = Math.min(0.1, clock.getDelta());
-  if (MODEL && MODEL.mixer && ANIM.playing) { MODEL.mixer.update(dt * ANIM.speed); syncTimeUI(); }
   controls.autoRotate = OPT.rot; controls.autoRotateSpeed = 1.5;
   controls.update();
   if (MODEL && MODEL.skelHelper) MODEL.skelHelper.visible = OPT.skel;
@@ -1293,7 +1218,6 @@ function sharedAttributes(m) {
     attrs.normal = g.getAttribute('normal');
   } else attrs.normal = new THREE.BufferAttribute(m.nrm, 3);
   attrs.uv = new THREE.BufferAttribute(m.uv || new Float32Array(n * 2), 2);
-  if (m.skin) { attrs.skinIndex = new THREE.Uint16BufferAttribute(m.skin.idx, 4); attrs.skinWeight = new THREE.BufferAttribute(m.skin.w, 4); }
   return attrs;
 }
 function shapeGeometry(m, attrs, s, ctx) {
@@ -1311,7 +1235,6 @@ function buildSkeleton(ast, ctx, label) {
   const bones = ast.bones.map((b, i) => {
     const bone = new THREE.Bone(); bone.name = prefix + i; bone.userData.boneName = b.name;
     new THREE.Matrix4().fromArray(b.m).decompose(bone.position, bone.quaternion, bone.scale);
-    bone.userData.rest = [bone.position.clone(), bone.quaternion.clone(), bone.scale.clone()];
     return bone;
   });
   const roots = [];
@@ -1319,16 +1242,13 @@ function buildSkeleton(ast, ctx, label) {
   const byName = new Map(); ast.bones.forEach((b, i) => { if (!byName.has(b.name.toLowerCase())) byName.set(b.name.toLowerCase(), bones[i]); });
   // loose aliases: "spine1" → spine_1_jntBnd
   ast.bones.forEach((b, i) => { const k = looseBone(b.name); if (!byName.has(k)) byName.set(k, bones[i]); });
-  const sk = { ast, bones, roots, prefix, byName, skeleton: new THREE.Skeleton(bones), label, meshes: [] };
+  const sk = { ast, bones, roots, byName, label };
   ctx.skeletons.push(sk);
   return sk;
 }
-function addMeshParts(ctx, m, materials, container, skel, sourceLabel, opts = {}) {
+// Meshes are shown as stored: skinned meshes in their bind pose (no animation).
+function addMeshParts(ctx, m, materials, container, sourceLabel, opts = {}) {
   const attrs = sharedAttributes(m);
-  let maxBone = -1;
-  if (m.skin) for (let i = 0; i < m.skin.idx.length; i++) if (m.skin.w[i] > 0 && m.skin.idx[i] > maxBone) maxBone = m.skin.idx[i];
-  const canSkin = !!(skel && m.skin && maxBone < skel.bones.length);
-  if (skel && m.skin && !canSkin) ctx.warn(`${sourceLabel}: skeleton has ${skel.bones.length} bones but the mesh uses bone #${maxBone}; showing it unrigged`);
   const shapes = m.shapes.length ? m.shapes : [{ start: 0, count: m.index.length, name: 'mesh' }];
   let tris = 0;
   shapes.forEach((s, i) => {
@@ -1336,11 +1256,9 @@ function addMeshParts(ctx, m, materials, container, skel, sourceLabel, opts = {}
     const geo = shapeGeometry(m, attrs, s, ctx);
     const mi = materials[i];
     const mat = mi ? mi.material : (ctx.defaultMat || (ctx.defaultMat = makeStdMaterial('no material')));
-    const mesh = canSkin ? new THREE.SkinnedMesh(geo, mat) : new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.name = s.name || `part ${i}`;
-    mesh.frustumCulled = !canSkin;
     container.add(mesh);
-    if (canSkin) skel.meshes.push(mesh);
     const nm = (s.name || '').toLowerCase();
     const hiddenByName = /collision|^shadow|_shadow|shadowshape|nophys_shadow/.test(nm) || (opts.hide && opts.hide.has(nm));
     const part = { mesh, name: s.name || `part ${i}`, mat: mi, source: sourceLabel, helper: !!((mi && mi.invisible) || hiddenByName), tris: geo.index.count / 3, user: null };
@@ -1357,26 +1275,9 @@ async function loadFmt(ctx, path, container) {
   const bytes = await readGameFile(path);
   const m = parseFmt(bytes);
   const mats = await Promise.all(m.shapes.map(s => getMaterial(ctx, s.material || '')));
-  addMeshParts(ctx, m, mats, container, null, baseName(path));
+  addMeshParts(ctx, m, mats, container, baseName(path));
   ctx.lods = Math.max(ctx.lods, m.lods || 1);
   ctx.formats.push(`.fmt v${m.version}`);
-}
-async function guessSkeleton(ctx, smdPath, bonesNeeded) {
-  // .ast files next to the mesh, then in parent folders; the first rig with enough bones wins
-  const cands = [];
-  let dir = dirName(norm(smdPath));
-  for (let up = 0; up < 3 && dir; up++) {
-    const l = (IDX.astByDir.get(dir) || []).slice().sort((a, b) => (/\/rig\.ast$/.test(b) ? 1 : 0) - (/\/rig\.ast$/.test(a) ? 1 : 0));
-    cands.push(...l);
-    dir = dirName(dir);
-  }
-  // worn items skin to the player's base rig
-  if (/^art\/models\/(items\/armours|charactersfour|characters)\//.test(norm(smdPath))) cands.push('art/models/charactersfour/onerig.ast');
-  for (const p of cands.slice(0, 12)) {
-    const bytes = await tryRead(p); if (!bytes) continue;
-    try { const ast = parseAst(bytes); if (ast.bones.length >= bonesNeeded) { ast.path = p; return ast; } } catch (e) { }
-  }
-  return null;
 }
 async function loadSkeleton(ctx, astPath, label) {
   const bytes = await tryRead(astPath);
@@ -1401,14 +1302,7 @@ async function loadSm(ctx, smPath, container, opts = {}) {
   const list = []; for (const [p, n] of sm.materials) for (let i = 0; i < n; i++) list.push(p);
   const ov = opts.overrides || new Map();
   const mats = await Promise.all(m.shapes.map((s, i) => getMaterial(ctx, ov.get((s.name || '').toLowerCase()) || list[i] || list[list.length - 1] || '')));
-  let skel = opts.skeleton || null;
-  if (!skel && m.skin && opts.allowGuess !== false) {
-    let maxBone = 0; for (let i = 0; i < m.skin.idx.length; i++) if (m.skin.w[i] > 0 && m.skin.idx[i] > maxBone) maxBone = m.skin.idx[i];
-    const ast = await guessSkeleton(ctx, smdPath, maxBone + 1);
-    if (ast) { skel = buildSkeleton(ast, ctx, ast.path + ' (guessed)'); container.add(...skel.roots); skel.container = container; }
-  }
-  addMeshParts(ctx, m, mats, skel && skel.container ? skel.container : container, skel, baseName(smPath), opts);
-  return skel;
+  addMeshParts(ctx, m, mats, container, baseName(smPath), opts);
 }
 async function loadTgt(ctx, path, container) {
   const t = parseTgt(await readGameFile(path));
@@ -1426,11 +1320,11 @@ async function loadTgt(ctx, path, container) {
     const slots = []; for (const [mi, n] of (t.runs[line] || [])) for (let i = 0; i < n; i++) slots.push(mi);
     const mats = await Promise.all(g.main.shapes.map((s, i) => getMaterial(ctx, t.materials[slots[i] ?? g.main.slots?.[i]] || '')));
     g.main.shapes.forEach((s, i) => s.name = `c${col}r${row} · ${baseName(t.materials[slots[i]] || 'surface')}`);
-    addMeshParts(ctx, g.main, mats, container, null, baseName(p));
+    addMeshParts(ctx, g.main, mats, container, baseName(p));
     if (g.ground && g.ground.index.length) {
       g.ground.shapes.forEach(s => s.name = `c${col}r${row} · ground`);
       if (!ctx.groundMat) { ctx.groundMat = { material: makeStdMaterial('ground'), path: '', graphs: [], tex: {} }; ctx.groundMat.material.color.set(0x6d6458); ctx.groundMat.material.userData.o = null; ctx.disposables.push(ctx.groundMat.material); }
-      addMeshParts(ctx, g.ground, g.ground.shapes.map(() => ctx.groundMat), container, null, baseName(p));
+      addMeshParts(ctx, g.ground, g.ground.shapes.map(() => ctx.groundMat), container, baseName(p));
     }
   }
 }
@@ -1453,14 +1347,13 @@ async function resolveAoUncached(ctx, p, depth) {
   let r = { skins: [], fixed: [], skeleton: null, attached: [], hide: new Set(), overrides: new Map(), sockets: new Map(), chain: [], texts: [] };
   for (const ex of pa.extends) {
     const pr = await resolveAo(ctx, ex, depth + 1);
-    if (pr) { r.skins.push(...pr.skins); r.fixed.push(...pr.fixed); r.skeleton = pr.skeleton || r.skeleton; r.attachBone = pr.attachBone || r.attachBone; r.defaultAnim = pr.defaultAnim || r.defaultAnim; r.attached.push(...pr.attached); pr.hide.forEach(h => r.hide.add(h)); pr.overrides.forEach((v, k) => r.overrides.set(k, v)); pr.sockets.forEach((v, k) => r.sockets.set(k, v)); r.chain.push(...pr.chain); r.texts.push(...pr.texts); }
+    if (pr) { r.skins.push(...pr.skins); r.fixed.push(...pr.fixed); r.skeleton = pr.skeleton || r.skeleton; r.attachBone = pr.attachBone || r.attachBone; r.attached.push(...pr.attached); pr.hide.forEach(h => r.hide.add(h)); pr.overrides.forEach((v, k) => r.overrides.set(k, v)); pr.sockets.forEach((v, k) => r.sockets.set(k, v)); r.chain.push(...pr.chain); r.texts.push(...pr.texts); }
   }
   r.chain.push(p); r.texts.push([p, txt]);
   let socket = null;
   for (const e of pa.entries) {
     const k = e.key, v = e.value, b = e.block;
     if (k === 'attach_bone_override') r.attachBone = v; // where this object pins itself on its parent
-    else if (k === 'default_animation') r.defaultAnim = v;
     else if (b === 'SkinMesh') {
       if (k === 'skin') r.skins.push(v);
       else if (k === 'remove_skin') r.skins = r.skins.filter(s => norm(s) !== norm(v));
@@ -1492,14 +1385,13 @@ async function loadAo(ctx, path, container, parentSkel, depth = 0) {
       wearer.sockets.forEach((v, k) => { if (!r.sockets.has(k)) r.sockets.set(k, v); });
     }
   }
-  if (r.skeleton) { skel = await loadSkeleton(ctx, r.skeleton, label); if (skel) { container.add(...skel.roots); skel.container = container; skel.sockets = r.sockets; skel.defaultAnim = r.defaultAnim; } }
-  const meshSkel = skel || parentSkel;
+  if (r.skeleton) { skel = await loadSkeleton(ctx, r.skeleton, label); if (skel) { container.add(...skel.roots); skel.container = container; skel.sockets = r.sockets; } }
   for (const sm of r.skins) {
     if (!exists(sm)) { ctx.warn('skin not found: ' + sm); continue; }
     try {
-      // skins without their own skeleton deform with the parent's rig, so they live in its space
+      // skins without their own skeleton are modelled in the parent rig's space, so they live in its container
       const target = skel ? container : (parentSkel ? parentSkel.container : container);
-      await loadSm(ctx, sm, target, { skeleton: meshSkel, overrides: r.overrides, hide: r.hide, allowGuess: !meshSkel });
+      await loadSm(ctx, sm, target, { overrides: r.overrides, hide: r.hide });
     } catch (e) { ctx.warn(`${baseName(sm)}: ${e.message}`); }
   }
   for (const f of r.fixed) {
@@ -1534,11 +1426,9 @@ async function loadAo(ctx, path, container, parentSkel, depth = 0) {
    Loading / unloading the current model
    ============================================================ */
 let MODEL = null, loadSeq = 0, loadTimer = 0;
-const ANIM = { playing: true, speed: 1, action: null, clipCache: new Map() };
 function scheduleLoad(path, delay) { clearTimeout(loadTimer); loadTimer = setTimeout(() => loadModel(path), delay); }
 function disposeModel(m) {
   if (!m) return;
-  if (m.mixer) m.mixer.stopAllAction();
   scene.remove(m.root);
   if (m.skelHelper) { scene.remove(m.skelHelper); m.skelHelper.dispose && m.skelHelper.dispose(); }
   for (const d of m.disposables) try { d.dispose(); } catch (e) { }
@@ -1566,15 +1456,12 @@ async function loadModel(path) {
     return;
   }
   if (seq !== loadSeq) { for (const d of ctx.disposables) try { d.dispose(); } catch (e) { } return; }
-  // bind skinned meshes in bind pose
   root.updateMatrixWorld(true);
-  for (const sk of ctx.skeletons) if (sk.meshes.length) { sk.skeleton.calculateInverses(); for (const mesh of sk.meshes) mesh.bind(sk.skeleton, mesh.matrixWorld); }
   // compile shaders off the main thread (parallel compile) before the model is shown
   try { await renderer.compileAsync(root, camera, scene); } catch (e) { }
   if (seq !== loadSeq) { for (const d of ctx.disposables) try { d.dispose(); } catch (e) { } return; }
   disposeModel(MODEL);
-  ANIM.clipCache.clear(); ANIM.action = null;
-  const model = { path, root, ctx, materials: [...new Set(ctx.matInfos.map(i => i.material))], disposables: ctx.disposables, mixer: null, skelHelper: null, loadMs: performance.now() - t0 };
+  const model = { path, root, ctx, materials: [...new Set(ctx.matInfos.map(i => i.material))], disposables: ctx.disposables, skelHelper: null, loadMs: performance.now() - t0 };
   if (ctx.defaultMat) model.materials.push(ctx.defaultMat);
   if (ctx.groundMat) model.materials.push(ctx.groundMat.material);
   MODEL = model;
@@ -1585,17 +1472,14 @@ async function loadModel(path) {
     model.skelHelper = new THREE.SkeletonHelper(root); model.skelHelper.visible = OPT.skel;
     model.skelHelper.material.depthTest = false; model.skelHelper.material.transparent = true; model.skelHelper.renderOrder = 10;
     scene.add(model.skelHelper);
-    model.mixer = new THREE.AnimationMixer(root);
   }
   frameModel(true);
   busy(null);
   try { localStorage.setItem('poe2.last', path); } catch (e) { }
   renderInfo();
-  setupAnimations();
 }
 function showError(path, msg, ctx) {
-  disposeModel(MODEL); MODEL = null; ANIM.action = null;
-  $('#animbar').style.display = 'none';
+  disposeModel(MODEL); MODEL = null;
   const warns = ctx && ctx.warnings.length ? `<section><h3>Warnings</h3>${ctx.warnings.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</section>` : '';
   const src = ctx && ctx.sources.length ? sourcesHtml(ctx.sources) : '';
   $('#info').innerHTML = `<section><div class="title">${esc(baseName(path))}</div><div class="path" title="Click to copy">${esc(path)}</div></section><section><div class="warn" style="color:var(--err)">Could not display this model: ${esc(msg)}</div></section>${warns}${src}`;
@@ -1627,142 +1511,6 @@ function frameModel(resetDir) {
 }
 
 /* ============================================================
-   Animation
-   ============================================================ */
-function animSources() {
-  // every (skeleton, clip) pair of the loaded model
-  const out = [];
-  if (!MODEL) return out;
-  for (const sk of MODEL.ctx.skeletons) sk.ast.anims.forEach((a, i) => out.push({ sk, a, i, label: (MODEL.ctx.skeletons.length > 1 ? baseName(dirName(sk.ast.path)) + ' · ' : '') + a.name }));
-  return out;
-}
-function extraAnimSets(sk) {
-  // copies of the same rig in sub-folders carry extra clips (e.g. charactersfour/animations/<move>/onerig.ast)
-  const p = norm(sk.ast.path), d = dirName(p) + '/', f = baseName(p), out = [];
-  for (const [dir, list] of IDX.astByDir) {
-    if (!dir.startsWith(d)) continue;
-    for (const a of list) if (a !== p && baseName(a) === f) out.push(a);
-  }
-  return out.sort().slice(0, 500);
-}
-function setupAnimations() {
-  const bar = $('#animbar'), setSel = $('#aSet');
-  MODEL.animSets = [];
-  if (!MODEL.mixer) { bar.style.display = 'none'; return; }
-  const own = animSources();
-  if (own.length) MODEL.animSets.push({ label: 'Built-in clips', list: own });
-  const main = MODEL.ctx.skeletons.find(s => s.meshes.length) || MODEL.ctx.skeletons[0];
-  if (main) for (const p of extraAnimSets(main)) MODEL.animSets.push({ label: dirName(p).slice(dirName(norm(main.ast.path)).length + 1).replace(/^animations\//, ''), path: p, sk: main });
-  if (!MODEL.animSets.length) { bar.style.display = 'none'; return; }
-  setSel.innerHTML = MODEL.animSets.map((s, i) => `<option value="${i}">${esc(s.label)}</option>`).join('');
-  setSel.style.display = MODEL.animSets.length > 1 ? '' : 'none';
-  bar.style.display = 'flex';
-  selectAnimSet(0);
-}
-async function selectAnimSet(i) {
-  const set = MODEL.animSets[i], model = MODEL; if (!set) return;
-  if (!set.list) {
-    busy('Loading animations…');
-    try {
-      const bytes = await readGameFile(set.path), ast = parseAst(bytes); ast.path = set.path;
-      set.list = ast.anims.map((a, j) => ({ sk: set.sk, ast, a, i: j, label: a.name }));
-    } catch (e) { set.list = []; model.ctx.warn(`animations ${set.path}: ${e.message}`); }
-    busy(null);
-    if (model !== MODEL) return;
-  }
-  MODEL.animList = set.list; ANIM.clipCache.clear();
-  $('#aSet').value = String(i);
-  const sel = $('#aClip');
-  sel.innerHTML = `<option value="-1">Bind pose</option>` + set.list.map((s, k) => `<option value="${k}">${esc(s.label)}</option>`).join('');
-  // pick a moving idle/walk clip by default
-  const main = MODEL.ctx.skeletons[0];
-  let def = set.list.findIndex(s => /idle/i.test(s.a.name) && s.sk === main);
-  if (def < 0) def = set.list.findIndex(s => s.sk === main);
-  if (def < 0) def = set.list.length ? 0 : -1;
-  sel.value = String(def);
-  playClip(def);
-}
-function resetPose() {
-  for (const sk of MODEL.ctx.skeletons) for (const b of sk.bones) { const [p, q, s] = b.userData.rest; b.position.copy(p); b.quaternion.copy(q); b.scale.copy(s); }
-}
-function buildClip(src) {
-  const { sk, a } = src, srcAst = src.ast || sk.ast;
-  const tracks = astTracks(srcAst, a), kf = [], fps = a.fps || 30;
-  // clips from another file are retargeted by bone name
-  const map = srcAst === sk.ast ? null : srcAst.bones.map(b => { const bone = sk.byName.get(b.name.toLowerCase()); return bone ? sk.bones.indexOf(bone) : -1; });
-  for (const t of tracks) {
-    const bi = map ? (map[t.bone] ?? -1) : t.bone;
-    if (bi < 0 || bi >= sk.bones.length) continue;
-    const name = sk.prefix + bi;
-    const mk = (arr, w, n, Ctor, prop) => {
-      const cnt = arr.length / w; if (!cnt) return;
-      const times = new Float32Array(cnt), vals = new Float32Array(cnt * n);
-      for (let k = 0; k < cnt; k++) { times[k] = arr[k * w] / fps; for (let j = 0; j < n; j++) vals[k * n + j] = arr[k * w + 1 + j]; }
-      // keyframe times must be ascending
-      for (let k = 1; k < cnt; k++) if (times[k] < times[k - 1]) times[k] = times[k - 1];
-      kf.push(new Ctor(name + '.' + prop, times, vals));
-    };
-    mk(t.rot, 5, 4, THREE.QuaternionKeyframeTrack, 'quaternion');
-    mk(t.pos, 4, 3, THREE.VectorKeyframeTrack, 'position');
-    mk(t.scale, 4, 3, THREE.VectorKeyframeTrack, 'scale');
-  }
-  return new THREE.AnimationClip(a.name, -1, kf);
-}
-function playClip(i) {
-  if (!MODEL || !MODEL.mixer) return;
-  MODEL.mixer.stopAllAction(); resetPose(); ANIM.action = null;
-  const src = MODEL.animList[i];
-  if (!src) { syncTimeUI(true); return; }
-  let clip = ANIM.clipCache.get(i);
-  if (!clip) {
-    try { clip = buildClip(src); ANIM.clipCache.set(i, clip); }
-    catch (e) { MODEL.ctx.warn(`animation ${src.a.name}: ${e.message}`); renderInfo(); return; }
-  }
-  ANIM.action = MODEL.mixer.clipAction(clip);
-  ANIM.action.play();
-  playAttachmentClips(src.sk);
-  MODEL.mixer.update(0);
-  syncTimeUI(true);
-}
-// attached rigs (necklaces, skirts, capes…) run their own default clip alongside the selected one
-function playAttachmentClips(except) {
-  const sks = MODEL.ctx.skeletons;
-  for (const sk of sks) {
-    if (sk === except || sk === sks[0] || !sk.ast.anims.length) continue;
-    const anims = sk.ast.anims;
-    let j = sk.defaultAnim ? anims.findIndex(a => a.name.toLowerCase() === sk.defaultAnim.toLowerCase()) : -1;
-    if (j < 0) j = Math.max(0, anims.findIndex(a => /idle/i.test(a.name)));
-    const key = 'att:' + sk.prefix + j;
-    let clip = ANIM.clipCache.get(key);
-    if (!clip) { try { clip = buildClip({ sk, a: anims[j] }); ANIM.clipCache.set(key, clip); } catch (e) { continue; } }
-    MODEL.mixer.clipAction(clip).play();
-  }
-}
-// Throttled (~10 Hz) and change-only: writing form controls every frame makes Chrome re-sync page state.
-const UI_CACHE = { last: 0, range: null, text: null, play: null };
-function syncTimeUI(force) {
-  const now = performance.now();
-  if (!force && now - UI_CACHE.last < 100) return;
-  UI_CACHE.last = now;
-  const a = ANIM.action, d = a ? a.getClip().duration : 0;
-  const t = a ? (a.time % (d || 1)) : 0;
-  const range = String(d ? Math.round(t / d * 1000) : 0), text = `${t.toFixed(2)} / ${d.toFixed(2)}s`, play = ANIM.playing ? '❚❚' : '▶';
-  if (!ANIM.dragging && range !== UI_CACHE.range) { $('#aTime').value = range; UI_CACHE.range = range; }
-  if (text !== UI_CACHE.text) { $('#aT').textContent = text; UI_CACHE.text = text; }
-  if (play !== UI_CACHE.play) { $('#aPlay').textContent = play; UI_CACHE.play = play; }
-}
-$('#aClip').onchange = e => playClip(+e.target.value);
-$('#aSet').onchange = e => selectAnimSet(+e.target.value);
-$('#aPlay').onclick = () => { ANIM.playing = !ANIM.playing; syncTimeUI(true); };
-$('#aSpeed').onchange = e => ANIM.speed = +e.target.value;
-$('#aTime').addEventListener('input', e => {
-  const a = ANIM.action; if (!a) return;
-  ANIM.dragging = true;
-  a.time = +e.target.value / 1000 * a.getClip().duration; MODEL.mixer.update(0); syncTimeUI(true);
-});
-$('#aTime').addEventListener('change', () => ANIM.dragging = false);
-
-/* ============================================================
    Info panel
    ============================================================ */
 function sourcesHtml(sources) {
@@ -1785,12 +1533,12 @@ function renderInfo() {
     <div>Parts</div><div>${fmtN(c.parts.length)}${c.parts.some(p => p.helper) ? ` (${c.parts.filter(p => p.helper).length} hidden)` : ''}</div>
     <div>Materials</div><div>${c.matInfos.length}</div>
     <div>Textures</div><div>${texCount}</div>
-    ${bones ? `<div>Bones</div><div>${bones}</div><div>Animations</div><div>${m.animList ? m.animList.length : c.skeletons.reduce((a, s) => a + s.ast.anims.length, 0)}</div>` : ''}
+    ${bones ? `<div>Bones</div><div>${bones}</div>` : ''}
     ${c.attachments.length ? `<div>Attached</div><div>${c.attachments.length} object(s)</div>` : ''}
     <div>Format</div><div>${esc(fmts || '-')}</div>
     <div>Load time</div><div>${(m.loadMs / 1000).toFixed(2)} s</div>
   </div></section>`;
-  if (c.skeletons.length) h += `<section><h3>Skeleton</h3>${c.skeletons.map(s => `<div class="path" title="Click to copy">${esc(s.ast.path)}</div><div class="empty">${s.bones.length} bones · ${s.ast.anims.length} clips${/guessed/.test(s.label) ? ' · guessed from folder' : ''}</div>`).join('')}</section>`;
+  if (c.skeletons.length) h += `<section><h3>Skeleton</h3>${c.skeletons.map(s => `<div class="path" title="Click to copy">${esc(s.ast.path)}</div><div class="empty">${s.bones.length} bones${/base rig/.test(s.label) ? ' · player base rig' : ''}</div>`).join('')}</section>`;
   if (c.warnings.length) h += `<section><h3>Notes</h3>${c.warnings.slice(0, 40).map(w => `<div class="warn">${esc(w)}</div>`).join('')}${c.warnings.length > 40 ? `<div class="warn">… ${c.warnings.length - 40} more</div>` : ''}</section>`;
   if (!c.parts.length) h += `<section><div class="empty">This file contains no renderable geometry (it may be an effect, sound or logic object).</div></section>`;
   if (c.parts.length) {
@@ -1861,7 +1609,6 @@ window.addEventListener('keydown', e => {
   if (k === 'f') click('#tFrame'); else if (k === 't') click('#tTex'); else if (k === 'n') click('#tNrm');
   else if (k === 'w') click('#tWire'); else if (k === 'k') click('#tSkel'); else if (k === 'g') click('#tGrid');
   else if (k === 'r') click('#tRot'); else if (k === 'h') click('#tHidden'); else if (k === 'p') click('#tShot');
-  else if (k === ' ' && MODEL && MODEL.mixer && e.target.id !== 'list') { click('#aPlay'); }
   else if (k === '/') { $('#q').focus(); e.preventDefault(); }
 });
 renderer.domElement.addEventListener('dblclick', e => {
@@ -1885,7 +1632,7 @@ if (!CAPS.bptc) setStatus('Warning: this browser/GPU has no BC7 texture support 
   const params = new URLSearchParams(location.search);
   if (params.get('src')) { S.kind = 'url'; S.base = params.get('src').replace(/\/?$/, '/'); start(); return; }
 })();
-window.__viewer = { loadModel, IDX, get MODEL() { return MODEL; }, playClip, OPT, applyLighting, frameModel, camera, controls };
+window.__viewer = { loadModel, IDX, get MODEL() { return MODEL; }, OPT, applyLighting, frameModel, camera, controls };
 </script>
 </body>
 </html>

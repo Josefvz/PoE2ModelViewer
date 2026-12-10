@@ -7,7 +7,7 @@ import { CHROME_PATH, FILE_URL, BUNDLES2, GPU_ARGS } from './config.mjs';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SCENES = [
   ['static weapon (.fmt)', 'art/models/items/weapons/onehandweapons/onehandmaces/oraith1hmace.fmt'],
-  ['animated monster (.ao)', 'metadata/monsters/zombies/upperprison/prisonzombie2.ao'],
+  ['monster (.ao)', 'metadata/monsters/zombies/upperprison/prisonzombie2.ao'],
   ['character + attachments (.ao)', 'metadata/characters/strint/strintfour.ao'],
   ['terrain tile (.tgt)', 'art/models/terrain/maps/waywardisle/unwalkablebonecliff_cvmm_04.tgt'],
 ];
