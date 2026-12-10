@@ -12,7 +12,7 @@ Notes for Claude Code sessions working on this repo.
 - **Opening the game: one "Choose game folder…" button, nothing else.** The owner removed the path text field, "Copy path", "Remember folder"/"Reopen", and drag-and-drop. A typed path can't be used by a web page, so showing one only confuses users. Don't bring these back.
 - **Static models only, no animations.** The owner had animation playback removed (Dec 2026): models are shown in their bind pose. Don't re-add clip parsing, playback or an animation bar unless asked. Skeleton bones are still parsed, because attachments are pinned to bones and the Skeleton toggle shows them.
 - **Browser-neutral wording.** User-facing text says "your browser" or uses the detected `BROWSER` name, never a hard-coded "Chrome".
-- **Ko-fi** (https://ko-fi.com/noniv) stays low-key: About dialog, README and `.github/FUNDING.yml` only, no banners in the viewer.
+- **Ko-fi** (https://ko-fi.com/noniv): a quiet, outlined coral button at the right end of the top toolbar. It shows "Support on Ko-fi" when the viewport is wide and "Ko-fi" when it is narrower (a container query on `#view`). The link also appears in the About dialog, the README and `.github/FUNDING.yml`. Keep it identifiable but not pushy: no banners, pop-ups or animation.
 - **Never fabricate data.** If positioning or material info is missing, find it in the game files or leave the result as-is and say so. The owner explicitly does not want made-up numbers.
 - **Never commit game files**, extracted assets, or screenshots of game art.
 - **Don't push** unless the owner asks in that session. Committing is fine when asked. Author identity: `Maksymilian Dendura` (global git config).
