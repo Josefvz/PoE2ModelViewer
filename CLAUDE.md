@@ -9,7 +9,9 @@ Notes for Claude Code sessions working on this repo.
 ## Ground rules from the owner
 
 - **One file, no build step.** All app code lives in `index.html`. Libraries come from jsDelivr via the import map, pinned to exact versions: `three@0.170.0` and `ooz-wasm@2.0.0`. Don't add a bundler or framework.
-- **Opening the game: one "Choose game folder…" button, nothing else.** The owner removed the path text field, "Copy path", "Remember folder"/"Reopen", and drag-and-drop. A typed path can't be used by a web page, so showing one only confuses users. Don't bring these back.
+- **Opening the game: one "Choose game folder…" button.** The owner removed the editable path field, "Copy path", "Remember folder"/"Reopen", and drag-and-drop: a web page can't open a typed path, so an editable path only confuses users. Don't bring these back.
+  - Under the button there is the default Steam path as **plain, read-only text** (`#pathHint`), as a reminder of where to look. It disappears once the folder has loaded.
+  - The search box, type chips and count (`#searchBox`) stay **hidden until the index has loaded**, because there is nothing to search before that.
 - **Static models only, no animations.** The owner had animation playback removed (Dec 2026): models are shown in their bind pose. Don't re-add clip parsing, playback or an animation bar unless asked. Skeleton bones are still parsed, because attachments are pinned to bones and the Skeleton toggle shows them.
 - **Browser-neutral wording.** User-facing text says "your browser" or uses the detected `BROWSER` name, never a hard-coded "Chrome".
 - **Ko-fi** (https://ko-fi.com/noniv): a quiet, outlined coral button at the right end of the top toolbar. It shows "Support on Ko-fi" when the viewport is wide and "Ko-fi" when it is narrower (a container query on `#view`). The link also appears in the About dialog, the README and `.github/FUNDING.yml`. Keep it identifiable but not pushy: no banners, pop-ups or animation.

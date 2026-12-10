@@ -55,7 +55,10 @@ input[type=text]:focus, input[type=search]:focus, select:focus { border-color: v
 #status.err { color: var(--err); }
 .prog { height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 6px; display: none; }
 .prog > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+.pathhint { margin-top: 7px; color: var(--dim); font-size: 11px; line-height: 1.45; }
+.pathhint span { font-family: var(--mono); color: #aab2bc; user-select: all; }
 .search { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.search[hidden] { display: none; }
 .search input { width: 100%; }
 .chips { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
 .chip { font-size: 11px; padding: 2px 7px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--dim); }
@@ -182,10 +185,11 @@ pre.src { font: 11px/1.35 var(--mono); background: #0b0d10; border: 1px solid va
         <button id="pick" class="primary">Choose game folder…</button>
         <input type="file" id="dirInput" webkitdirectory multiple style="display:none">
       </div>
+      <div class="pathhint" id="pathHint">Default Steam location:<br><span>C:\<wbr>Program Files (x86)\<wbr>Steam\<wbr>steamapps\<wbr>common\<wbr>Path of Exile 2</span></div>
       <div id="status"></div>
       <div class="prog" id="prog"><div></div></div>
     </div>
-    <div class="search">
+    <div class="search" id="searchBox" hidden>
       <input type="search" id="q" placeholder="Search models  (e.g. monsters zombie, act2 boss, sword)" disabled>
       <div class="chips" id="chips"></div>
       <div id="count"></div>
@@ -873,6 +877,8 @@ async function start() {
     await loadIndex();
     $('#ldIndexMsg').textContent = 'Building the model list…'; await tick();
     $('#q').disabled = false;
+    $('#searchBox').hidden = false; // search only makes sense once models are listed
+    $('#pathHint').hidden = true;   // the folder is open; the hint has done its job
     buildChips(); rebuildList();
     loaderHide();
     setStatus(`${fmtN(IDX.entries.length)} models · ${fmtN(IDX.fileCount)} files indexed (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
